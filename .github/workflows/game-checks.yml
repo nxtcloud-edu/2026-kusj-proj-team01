@@ -26,11 +26,13 @@ jobs:
         shell: bash
         run: |
           node --check dist/game.js
+          node --check dist/runner.js
+          node --check dist/ui.js
           node scripts/serve.mjs --port 4180 &
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:4180/ --output game-entry.html
           grep -F './game.js' game-entry.html
-          for file in style.css game.js core.js scenarios.js vendor/three.module.js; do
+          for file in style.css game.js runner.js ui.js core.js scenarios.js vendor/three.module.js; do
             curl --fail --silent --show-error "http://127.0.0.1:4180/$file" --output /dev/null
           done
