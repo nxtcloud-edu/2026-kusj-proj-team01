@@ -1,0 +1,1 @@
+{"name":"campus-run","version":"1.0.0","private":true,"type":"module","description":"교수님의 추격을 피해 졸업과 취업에 도전하는 캠퍼스 러닝 게임","scripts":{"start":"node scripts/serve.mjs","test":"node tests/rules.test.mjs"},"engines":{"node":">=18"}}
