@@ -1,4 +1,4 @@
-import {newGame, tick, apply, ending, YEAR_NAMES} from './core.js';
+import {newGame, tick, apply, ending, useBoost, YEAR_NAMES} from './core.js';
 import {getScenario, resolve} from './scenarios.js';
 import {createRunner, runnerKeyActions} from './runner.js';
 import {createUI} from './ui.js';
@@ -162,7 +162,10 @@ function processSignal(signal) {
 }
 
 function action(input) {
-  if (state.mode === 'running') runner.act(input);
+  if (state.mode === 'running' && input === 'boost') {
+    if (useBoost(state)) { ui.sfx('success'); ui.toast('부스터! 피로도 +5'); }
+    else if (state.boost <= 0) ui.toast('Not enough');
+  } else if (state.mode === 'running') runner.act(input);
   else if (state.mode === 'burnout' && input === 'jump') tapBurn();
 }
 
