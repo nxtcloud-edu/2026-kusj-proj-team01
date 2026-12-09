@@ -117,7 +117,7 @@ check('즉시 전환: 러닝 재개 첫 프레임에 이미 깔린 미획득 코
   for (const needle of ['itemTracker.current(state.elapsed)', 'if(id===shownItem)return', 'it.type!==\'coin\'||it.done', 'itemPool.acquire(key)', 'g.position.copy(old.position)', 'g.rotation.copy(old.rotation)', 'releaseItem({g:old})', 'it.g=g'])
     assert(body.includes(needle), needle);
   assert(!/it\.(lane|baseY|air|done)\s*=/.test(body), '위치·높이·획득 여부·레인은 건드리지 않는다');
-  assert(/function step\(state,dt\)\{\n\s*syncItems\(state\);/.test(g), '러닝 프레임마다 맨 앞에서 동기화');
+  assert(/function step\(state,dt\)\{\r?\n\s*syncItems\(state\);/.test(g), '러닝 프레임마다 맨 앞에서 동기화');
   assert(/function reset\(\)\{[^\n]*shownItem=null[^\n]*choiceObserver\.reset\(\)/.test(g), '재시작 시 초기화');
   assert.equal((g.match(/scene\.remove\(/g) || []).length, 1, 'scene.remove는 releaseItem 한 곳뿐(풀 반납 경로 유지)');
   assert(!/\.dispose\(/.test(g), '공유 자원은 dispose하지 않는다');
