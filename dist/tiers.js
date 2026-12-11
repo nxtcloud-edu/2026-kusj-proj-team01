@@ -13,3 +13,11 @@ const TIERS = {
 export function tierForEnding(endingId) {
   return TIERS[endingId] || TIERS.prepare;
 }
+
+export const endingIds = Object.keys(TIERS);
+
+export function endingCategory(id) {
+  if (id === 'phd' || id === 'master') return 'research';
+  if (id === 'delay') return 'setback';
+  return 'career';
+}

@@ -5,19 +5,37 @@
 <meta name="theme-color" content="#101d26"><meta name="description" content="교수님의 추격을 피해 졸업과 취업에 도전하는 3D 캠퍼스 러닝 게임.">
 <title>교수님, 저는 취업할 건데요?</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="front-screens.css">
+<link rel="stylesheet" href="guidebook.css">
+<link rel="stylesheet" href="in-game-ui.css">
+<link rel="stylesheet" href="results-ui.css">
 </head>
 <body>
 <main id="game" aria-label="캠퍼스 러닝 게임">
 <div id="scene"></div><div class="vignette"></div><div id="danger"></div><div id="speedlines"></div>
-<header id="hud">
- <div class="hudtop"><div class="brand">CAMPUS<span>RUN</span><small>교수님, 저는 취업할 건데요?</small></div><div class="topright"><button id="soundBtn" class="icon" aria-label="효과음 켜기">♪</button><button id="helpBtn" class="icon" aria-label="게임 설명">?</button><button id="pauseBtn" class="icon" aria-label="일시정지">Ⅱ</button></div></div>
- <div class="progressRow"><div><b id="year">1학년</b><span id="stageName">낭만의 새내기</span></div><div id="progressTrack"><i id="progress"></i><span id="progressText">졸업까지 0%</span></div><div class="score"><small>SCORE</small><b id="score">000000</b></div></div>
- <div class="statRow" id="stats"></div>
+<header id="hud" aria-label="플레이 상태">
+ <div class="run-hud">
+  <span class="run-crest" aria-label="Campus Run">U</span>
+  <b id="year" class="run-year">1학년 · 봄</b>
+  <div class="run-score"><small>총점</small><b id="score">000000</b></div>
+  <div id="stats" class="run-stats" aria-label="개별 능력치"></div>
+  <div class="run-coin" aria-label="코인"><span aria-hidden="true">✦</span><b id="coinCount">0</b></div>
+  <div id="boostBox" class="run-boost"><span class="run-bolt" aria-hidden="true">ϟ</span><small id="boostLabel">부스터</small><meter id="boostBar" min="0" max="100" value="0" aria-label="부스터 충전량"></meter></div>
+  <div id="chase" class="run-chase"><small>추격 거리</small><b id="gapText">16.0 m</b></div>
+  <div class="run-actions">
+   <button type="button" id="statsToggle" class="run-icon" aria-controls="stats" aria-expanded="false" aria-label="능력치 펼치기">▥</button>
+   <button type="button" id="soundBtn" class="run-icon run-aux" aria-label="효과음 켜기">♪</button>
+   <button type="button" id="helpBtn" class="run-icon run-aux" aria-label="게임 설명">?</button>
+   <button type="button" id="pauseBtn" class="run-icon run-pause" aria-label="일시정지">Ⅱ</button>
+  </div>
+ </div>
 </header>
-<aside id="chase"><div class="chasehead"><span>교수님 추격 중</span><b id="gapText">16.0 m</b></div><div class="chaseTrack"><i id="gapBar"></i></div><p id="chaseLine">“잠깐, 대학원 생각은 해봤나?”</p></aside>
 <div id="toast" role="status"></div><div id="banner"></div>
-<div id="bottomHud"><div class="hint"><kbd>←</kbd><kbd>→</kbd> 이동 <kbd>SPACE</kbd> 점프 <kbd>↓</kbd> 슬라이딩 <kbd>SHIFT</kbd> 부스터 <kbd>P</kbd> 일시정지</div><div id="boostBox"><small id="boostLabel">부스터 충전 중 <kbd>SHIFT</kbd></small><div class="meter"><i id="boostBar"></i></div></div></div>
+<div id="bottomHud"><div class="hint"><kbd>←</kbd><kbd>→</kbd> 이동 <kbd>SPACE</kbd> 점프 <kbd>↓</kbd> 슬라이딩 <kbd>SHIFT</kbd> 부스터 <kbd>P</kbd> 일시정지</div></div>
 <nav id="touchControls" aria-label="터치 조작"><button data-action="left" aria-label="왼쪽 이동">◀</button><button data-action="right" aria-label="오른쪽 이동">▶</button><button data-action="slide">슬라이드</button><button data-action="boost" id="boostTouch">부스터</button><button data-action="jump">점프</button></nav>
+<section id="frontScreens" class="front-screen" aria-label="캠퍼스 런 메뉴" hidden></section>
+<section id="resultScreens" class="result-screen" aria-labelledby="resultTitle" hidden></section>
+<dialog id="guidebook" class="guidebook" aria-labelledby="guide-title"></dialog>
 <div id="modal" class="overlay"></div><div id="loading">캠퍼스로 등교하는 중…</div>
 </main>
 <script>window.addEventListener('error',e=>{const el=document.getElementById('loading');if(el){el.className='error';el.textContent='게임 로딩 오류: '+(e.message||'파일을 불러오지 못했습니다. 새로고침해 주세요.');}});</script>

@@ -464,8 +464,8 @@ check('모델: 점프대와 데크 지오메트리가 합쳐지고, 쐐기 경�
 
 check('runner.js 연결: 수직 이동·점프대·데크·이동 장애물·카메라 추종, 금지 파일은 수정하지 않음', () => {
   const game = src('dist/runner.js');
-  for (const needle of ['advanceVertical(vs,dt,support)', 'padJump(vs,runSpeed)', 'canEnterLane(target,vs.y,PLAYER_Z,deckList())', 'createRowPlanner(Math.random,{features:true})', 'supportHeight(laneXNext,PLAYER_Z,decks)', 'moverX(it.move', 'wheelDelta(dx,it.move.wheelR)', "if(it.type==='deck')continue", 'camBase+.6*vs.y', 'y0,y1:vs.y', 'forceFeature:name=>rowPlanner.force(name)', 'vs=newVertical();deckRun=false;', 'it.baseY||0', 'removeZ:type===\'deck\''])
-    assert(game.includes(needle), `game.js에 ${needle} 없음`);
+  for (const needle of ['advanceVertical(vs,dt,support)', 'padJump(vs,runSpeed)', 'canEnterLane(target,vs.y,PLAYER_Z,deckList())', 'createRowPlanner(rowRandom,{features:true})', 'supportHeight(laneXNext,PLAYER_Z,decks)', 'moverX(it.move', 'wheelDelta(dx,it.move.wheelR)', "if(it.type==='deck')continue", 'camBase+.6*vs.y', 'y0,y1:vs.y', 'forceFeature:name=>rowPlanner.force(name)', 'vs=newVertical();deckRun=false;', 'it.baseY||0', 'removeZ:type===\'deck\''])
+    assert(game.includes(needle), `runner.js에 ${needle} 없음`);
   for (const old of ['jumpHeight(jumpTime)', 'tryJump(', 'trySlide(']) assert(!game.includes(old), `옛 수직 처리 ${old} 잔존`);
   for (const file of ['dist/core.js', 'dist/scenarios.js', 'dist/index.html', 'dist/style.css', 'package.json']) assert(!/advanceVertical|supportHeight|padJump|features/.test(src(file)), `${file}은 수정하지 않는다`);
   assert(src('dist/debug.js').includes('force: forceFeature'));

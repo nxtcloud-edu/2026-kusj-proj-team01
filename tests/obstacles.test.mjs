@@ -362,7 +362,7 @@ check('객체 풀: kind별 key, 상한(maxFree) 초과분은 버리고 총 생�
 
 check('runner.js 연결: props.js 모델, kind 전달, 풀 key, 경고등 갱신, 옛 모델 코드 제거', () => {
   const game = src('dist/runner.js');
-  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND,SEGMENT_LENGTH} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', "spawnItem('barrier',0,-52,'fence')", 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
+  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', "spawnItem('barrier',0,-52,'fence')", 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
     assert(game.includes(needle), `game.js에 ${needle} 없음`);
   for (const old of ['0xf1773e', "sign(g,'진로 상담'", '0xb85549', 'if(type===\'barrier\')', "type==='gate'){"]) assert(!game.includes(old), `game.js에 옛 모델 코드 ${old} 잔존`);
   assert(game.includes('createDebugTools({renderer,scene,player,spawnItem,clearItems,'), '디버그 쇼케이스용 함수 전달');

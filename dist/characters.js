@@ -1,0 +1,366 @@
+﻿import * as THREE from './vendor/three.module.js';
+
+const assets = {
+  student: {file: 'student-1024.glb', clips: {run: 'Running', settle: 'Walking', jump: 'Jump_Over_Obstacle_2', hit: 'Hit_in_Back_While_Running'}},
+  professor: {file: 'professor-1024.glb', clips: {run: 'Running', reach: 'Touch_and_Run', stop: 'Sprint_and_Sudden_Stop'}},
+};
+const heightScale = 2.65 / 1.62;
+const catchLimit = 2.1;
+const smooth = n => THREE.MathUtils.smoothstep(n, 0, 1);
+const clamp = n => THREE.MathUtils.clamp(n, 0, 1);
+const lerp = THREE.MathUtils.lerp;
+const world = bone => bone.getWorldPosition(new THREE.Vector3());
+
+function rig(gltf, clips, parent) {
+  const model = gltf.scene;
+  model.rotation.y = Math.PI;
+  model.scale.setScalar(heightScale);
+  model.visible = false;
+  const mixer = new THREE.AnimationMixer(model);
+  const running = THREE.AnimationClip.findByName(gltf.animations, clips.run);
+  const hips = running?.tracks.find(track => track.name.endsWith('Hips.position'));
+  if (!hips) throw Error('Missing Running hips track');
+  const [x, , z] = hips.values;
+  const actions = {};
+  for (const [key, name] of Object.entries(clips)) {
+    const source = THREE.AnimationClip.findByName(gltf.animations, name);
+    if (!source) throw Error('Missing character clip: ' + name);
+    const clip = source.clone();
+    const root = clip.tracks.find(track => track.name.endsWith('Hips.position'));
+    if (!root) throw Error('Missing hips track: ' + name);
+    for (let i = 0; i < root.values.length; i += 3) {
+      root.values[i] = x;
+      root.values[i + 2] = z;
+    }
+    for (const track of clip.tracks) {
+      if (!model.getObjectByName(THREE.PropertyBinding.parseTrackName(track.name).nodeName)) {
+        throw Error('Missing character track target: ' + track.name);
+      }
+    }
+    const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
+    action.paused = true;
+    action.play();
+    actions[key] = action;
+  }
+  parent.add(model);
+  const bone = name => {
+    const joint = model.getObjectByName('mixamorig' + name);
+    if (!joint) throw Error('Missing character joint: ' + name);
+    return joint;
+  };
+  return {model, mixer, actions, bone};
+}
+
+function sample(actor, weights, times) {
+  for (const [name, action] of Object.entries(actor.actions)) {
+    action.time = Math.min(action.getClip().duration - .0001, Math.max(0, times[name] ?? 0));
+    action.setEffectiveWeight(weights[name] ?? 0);
+  }
+  actor.mixer.update(0);
+}
+
+function gaitTracks(actor) {
+  const braking = new Map(actor.actions.stop.getClip().tracks.map(track => [track.name, track]));
+  return actor.actions.run.getClip().tracks.flatMap(track => {
+    const {nodeName, propertyName} = THREE.PropertyBinding.parseTrackName(track.name);
+    if (!/(?:Hips|UpLeg|Leg|Foot|ToeBase)$/.test(nodeName)) return [];
+    const value = actor.model.getObjectByName(nodeName)[propertyName];
+    const stop = braking.get(track.name);
+    if (!stop) throw Error('Missing braking track: ' + track.name);
+    return [{value, running: value.clone(), stopping: value.clone(), run: track.createInterpolant(), stop: stop.createInterpolant(), rotation: propertyName === 'quaternion'}];
+  });
+}
+
+function rotateToward(bone, child, target, weight) {
+  const from = world(bone);
+  const current = world(child).sub(from).normalize();
+  const desired = target.clone().sub(from).normalize();
+  if (!current.lengthSq() || !desired.lengthSq()) return;
+  const delta = new THREE.Quaternion().setFromUnitVectors(current, desired);
+  delta.slerp(new THREE.Quaternion(), 1 - weight);
+  const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent));
+  bone.updateMatrixWorld(true);
+}
+
+function createGirlAccessories() {
+  const group = new THREE.Group();
+  const hair = new THREE.MeshStandardMaterial({color: 0x362a33, roughness: .86});
+  const cap = new THREE.MeshStandardMaterial({color: 0x59675f, roughness: .84});
+  const sphere = new THREE.SphereGeometry(1, 12, 10);
+  for (const [x, y, z, width, length, angle] of [
+    [0, -.17, -.085, .107, .195, 0],
+    [-.074, -.20, -.068, .051, .19, -.18],
+    [.073, -.209, -.07, .054, .20, .16],
+  ]) {
+    const lock = new THREE.Mesh(sphere, hair);
+    lock.position.set(x, y, z);
+    lock.scale.set(width, length, .055);
+    lock.rotation.z = angle;
+    group.add(lock);
+  }
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), cap);
+  crown.scale.set(.116, .089, .115);
+  crown.position.y = -.035;
+  group.add(crown);
+  const visor = new THREE.Mesh(sphere, cap);
+  visor.position.set(0, -.033, .116);
+  visor.scale.set(.106, .012, .100);
+  group.add(visor);
+  return group;
+}
+
+function createBoyAppearance(model) {
+  const mesh = model.getObjectByName('char1');
+  const originalGeometry = mesh.geometry;
+  const originalMaterial = mesh.material;
+  const geometry = originalGeometry.clone();
+  const position = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  const image = originalMaterial.map.image;
+  const texture = document.createElement('canvas');
+  texture.width = image.width;
+  texture.height = image.height;
+  const context = texture.getContext('2d', {willReadFrequently: true});
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, texture.width, texture.height).data;
+  const color = new Float32Array(position.count * 3).fill(1);
+  // The existing student's cap is part of the skinned mesh. Shape its crown and visor
+  // into a short hairstyle while retaining the original skin weights and rest pose.
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const crown = THREE.MathUtils.smoothstep(y, 1.466, 1.515);
+    const visor = THREE.MathUtils.smoothstep(z, .116, .147) *
+      THREE.MathUtils.smoothstep(y, 1.449, 1.484);
+    const hair = Math.max(crown, visor);
+    const u = THREE.MathUtils.clamp(Math.floor(uv.getX(i) * texture.width), 0, texture.width - 1);
+    const v = THREE.MathUtils.clamp(Math.floor(uv.getY(i) * texture.height), 0, texture.height - 1);
+    const pixel = (v * texture.width + u) * 4;
+    const darkHair = THREE.MathUtils.smoothstep(pixels[pixel] - pixels[pixel + 1], 3, 12) *
+      (1 - THREE.MathUtils.smoothstep(pixels[pixel], 72, 122));
+    const nape = darkHair * THREE.MathUtils.smoothstep(y, 1.23, 1.31) *
+      (1 - THREE.MathUtils.smoothstep(z, -.065, -.012)) *
+      (1 - THREE.MathUtils.smoothstep(Math.abs(x), .104, .17));
+    position.setY(i, y - crown * .025 + hair * Math.sin(x * 63 + z * 14) * .008 +
+      nape * Math.max(0, 1.404 - y) * .88);
+    position.setZ(i, z - visor * Math.max(0, z - .106) - nape * Math.min(0, z + .058) * .62);
+    color.set([1 - hair * .48, 1 - hair * .64, 1 - hair * .51], i * 3);
+  }
+  position.needsUpdate = true;
+  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  const material = originalMaterial.clone();
+  material.vertexColors = true;
+  return girl => {
+    mesh.geometry = girl ? originalGeometry : geometry;
+    mesh.material = girl ? originalMaterial : material;
+  };
+}
+
+export function createCharacterVisuals(player, professor) {
+  let student, teacher, joints, gait, readyMs, applyStudentAppearance, status = 'loading';
+  let studentId = 'boy';
+  const fallbackAccessories = createGirlAccessories();
+  fallbackAccessories.position.set(0, 2.58, 0);
+  fallbackAccessories.scale.setScalar(heightScale);
+  fallbackAccessories.rotation.y = Math.PI;
+  fallbackAccessories.visible = false;
+  player.hips.add(fallbackAccessories);
+  const loadingStarted = performance.now();
+  let run = 0, chase = 0, hit = 0, jumpWeight = 0, previousJump = 0;
+  let sequence, pending = [];
+  const offset = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const packOffset = new THREE.Vector3(-.14, -.10, .31);
+  const duration = (actor, key) => actor.actions[key].getClip().duration;
+  const loop = (actor, clock) => clock % duration(actor, 'run');
+
+  function showModels(studentVisible, teacherVisible) {
+    player.hips.visible = !studentVisible;
+    professor.hips.visible = !teacherVisible;
+    if (student) student.model.visible = studentVisible;
+    if (teacher) teacher.model.visible = teacherVisible;
+  }
+
+  function fail(error) {
+    status = 'fallback';
+    showModels(false, false);
+    console.warn('Campus Run character fallback:', error);
+  }
+
+  function setStudent(id) {
+    studentId = id === 'girl' ? 'girl' : 'boy';
+    fallbackAccessories.visible = studentId === 'girl';
+    applyStudentAppearance?.(studentId === 'girl');
+  }
+
+  import('./vendor/loaders/GLTFLoader.js').then(async ({GLTFLoader}) => {
+    const loader = new GLTFLoader();
+    const [studentAsset, professorAsset] = await Promise.all(Object.values(assets).map(({file}) =>
+      loader.loadAsync(new URL('./assets/characters/' + file, import.meta.url).href)));
+    student = rig(studentAsset, assets.student.clips, player.g);
+    teacher = rig(professorAsset, assets.professor.clips, professor.g);
+    joints = {
+      arm: teacher.bone('RightArm'), fore: teacher.bone('RightForeArm'), hand: teacher.bone('RightHand'),
+      spine: student.bone('Spine2'), head: student.bone('Head'),
+      arms: [student.bone('LeftArm'), student.bone('RightArm')],
+      knees: [student.bone('LeftLeg'), student.bone('RightLeg')],
+    };
+    applyStudentAppearance = createBoyAppearance(student.model);
+    setStudent(studentId);
+    gait = gaitTracks(teacher);
+    status = 'ready';
+    readyMs = performance.now() - loadingStarted;
+  }).catch(fail);
+
+  function restorePose() {
+    for (const [value, previous] of pending) value.copy(previous);
+    pending = [];
+  }
+
+  function preserve(value) {
+    pending.push([value, value.clone()]);
+  }
+
+  function nudge(bone, x, y, z) {
+    preserve(bone.quaternion);
+    bone.quaternion.multiply(offset.setFromEuler(euler.set(x, y, z)));
+  }
+
+  function reset() {
+    restorePose();
+    sequence = undefined;
+    run = chase = hit = jumpWeight = previousJump = 0;
+    showModels(false, false);
+  }
+
+  function running(dt, {ratio, closeness, lean, pose, vertical, landed}) {
+    if (status !== 'ready') return;
+    try {
+      restorePose();
+      const sliding = pose === 'slide';
+      showModels(!sliding, true);
+      // The runner owns all translations; these rotations are visual only.
+      const air = ['rise', 'fall', 'superRise', 'superFall', 'drop'].includes(pose);
+      if (!sliding) {
+        player.g.rotation.set(air ? -.05 : -.08, lean.yaw, lean.roll);
+        player.g.scale.set(1, 1, 1);
+      }
+      professor.g.rotation.set(-closeness * .12, 0, 0);
+      run += dt * ratio;
+      chase += dt * ratio * (1 + closeness * .28);
+      hit = Math.max(0, hit - dt);
+      const jumpDuration = duration(student, 'jump');
+      if (vertical.jumpTime > 0) previousJump = jumpDuration * clamp(1 - vertical.jumpTime / vertical.jumpDur);
+      else if (air) previousJump = Math.max(previousJump, jumpDuration * .72);
+      jumpWeight = THREE.MathUtils.damp(jumpWeight, air ? 1 : 0, landed ? 21 : 17, dt);
+      const bump = hit > 0 ? Math.min(smooth((.58 - hit) / .08), smooth(hit / .15)) : 0;
+      sample(student, {run: (1 - jumpWeight) * (1 - bump), jump: jumpWeight * (1 - bump), hit: bump}, {
+        run: loop(student, run), jump: previousJump, hit: .12 + (.58 - hit) * 1.4,
+      });
+      sample(teacher, {run: 1}, {run: loop(teacher, chase)});
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  function startCatch(support) {
+    sequence = {
+      time: 0, contact: null, error: null, studentClock: run, teacherClock: chase,
+      origin: player.g.position.clone(), teacherOrigin: professor.g.position.clone(),
+      playerRotation: player.g.rotation.clone(), teacherRotation: professor.g.rotation.clone(),
+      floor: support, useModels: status === 'ready', done: false,
+    };
+  }
+
+  function catchFrame(dt) {
+    if (!sequence?.useModels || status !== 'ready') return false;
+    if (sequence.done) return true;
+    try {
+      restorePose();
+      const scene = sequence;
+      scene.time += dt;
+      const time = scene.time;
+      const caught = scene.contact !== null;
+      const age = caught ? time - scene.contact : 0;
+      const slow = smooth(age / .57);
+      const recoil = caught ? smooth(age / .085) * (1 - smooth((age - .13) / .36)) : 0;
+      const approach = smooth(time / .75);
+      const reach = smooth((time - .38) / .37);
+      const settle = smooth((age - .12) / .38);
+      const startPose = smooth(time / .22);
+      const floorBlend = smooth(time / .55);
+      const forward = .22 * approach - .09 * recoil;
+      scene.studentClock += dt * (1 - slow);
+      scene.teacherClock += dt * (1.14 - .31 * approach) * (1 - .78 * slow);
+      player.g.position.set(scene.origin.x, lerp(scene.origin.y, scene.floor, floorBlend), scene.origin.z - forward);
+      const visualGap = .91 + .04 * slow;
+      professor.g.position.set(
+        lerp(scene.teacherOrigin.x, player.g.position.x - .49, approach),
+        lerp(scene.teacherOrigin.y, scene.floor, floorBlend),
+        lerp(scene.teacherOrigin.z, player.g.position.z + visualGap, approach),
+      );
+      player.g.rotation.set(lerp(scene.playerRotation.x, .105 * recoil + .023 * slow, startPose), 0, scene.playerRotation.z * (1 - startPose));
+      professor.g.rotation.set(lerp(scene.teacherRotation.x, -.19 * reach + .065 * slow, startPose), -.12 * reach, 0);
+      player.g.scale.set(1, 1, 1);
+      professor.g.scale.set(1, 1, 1);
+      showModels(true, true);
+
+      sample(student, {run: 1 - settle, settle}, {run: loop(student, scene.studentClock), settle: 0});
+      if (caught) {
+        nudge(joints.spine, .075 * recoil, 0, 0);
+        nudge(joints.arms[0], .21 * recoil, 0, -.17 * recoil);
+        nudge(joints.arms[1], .21 * recoil, 0, .17 * recoil);
+        nudge(joints.head, -.04 * recoil, -.29 * slow, .06 * slow);
+        for (const knee of joints.knees) nudge(knee, -.075 * slow, 0, 0);
+      }
+      const runTime = loop(teacher, scene.teacherClock);
+      const step = clamp((time - .54) / .21);
+      const stopTime = caught ? lerp(.81, duration(teacher, 'stop'), clamp(age / .57)) : lerp(.51, .81, step);
+      const reachWeight = smooth((time - .38) / .19);
+      const stopWeight = smooth(age / .43);
+      sample(teacher, {run: (1 - reachWeight) * (1 - stopWeight), reach: reachWeight * (1 - stopWeight), stop: stopWeight}, {
+        run: runTime, reach: lerp(.73, 1.03, reach), stop: stopTime,
+      });
+      const gaitWeight = caught ? lerp(.58, 1, smooth(age / .19)) : .58 * smooth(step);
+      for (const track of gait) {
+        preserve(track.value);
+        track.running.fromArray(track.run.evaluate(runTime));
+        track.stopping.fromArray(track.stop.evaluate(stopTime));
+        track.value.copy(track.running);
+        if (track.rotation) track.value.slerp(track.stopping, gaitWeight);
+        else track.value.lerp(track.stopping, gaitWeight);
+      }
+      player.g.updateMatrixWorld(true);
+      professor.g.updateMatrixWorld(true);
+      const target = world(joints.spine).add(packOffset.clone().applyQuaternion(player.g.quaternion));
+      const grip = caught ? 1 : smooth((time - .46) / .26);
+      if (grip > 0) {
+        preserve(joints.arm.quaternion);
+        preserve(joints.fore.quaternion);
+        for (let i = 0; i < 11; i++) {
+          rotateToward(joints.fore, joints.hand, target, .9 * grip);
+          rotateToward(joints.arm, joints.hand, target, .72 * grip);
+        }
+      }
+      scene.error = world(joints.hand).distanceTo(target);
+      if (!caught && time >= .65 && scene.error <= .035) scene.contact = time;
+      if (!caught && time >= 1.05) {
+        scene.useModels = false;
+        showModels(false, false);
+        return false;
+      }
+      scene.done = (caught && age >= 1.10) || time >= catchLimit;
+      return true;
+    } catch (error) {
+      fail(error);
+      return false;
+    }
+  }
+
+  return {
+    reset, running, startCatch, catchFrame, setStudent,
+    impact: () => { hit = .58; },
+    catchDone: () => sequence?.done === true,
+    snapshot: () => ({status, readyMs, student: studentId, catchTime: sequence?.time, contactAt: sequence?.contact, contactError: sequence?.error}),
+  };
+}

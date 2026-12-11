@@ -2,6 +2,36 @@
 
 This repository is for the Korea University Sejong AI Team Project - Team 01.
 
+## 1차 팀 공유판
+
+Phase 1~2-C를 완료했다. 사계절 캠퍼스와 두 학생 외형, 공책형 게임 안내서, 인게임 HUD와 이벤트, 학년 결산, 최종 보고서, 엔딩 컬렉션과 명예의 전당을 제공한다. Phase 2-D 프롤로그와 교수 대화는 후속 작업이다.
+
+| 학년 | 계절 | 배경 |
+| --- | --- | --- |
+| 1 | 봄 | `spring-campus-single-banner.png` |
+| 2 | 여름 | `summer-campus-shared.png` |
+| 3 | 가을 | `autumn-campus-final.png` |
+| 4 | 겨울 | `winter-background.png` |
+
+메인에서 게임을 시작하고 캐릭터를 선택한다. 좌우 화살표 또는 A/D로 이동하고, Space·↑·W로 점프, ↓·S로 슬라이딩, Shift로 부스터, P·Esc로 일시정지한다. 모바일은 스와이프와 화면 버튼을 지원한다. 선택 이벤트에서는 A/B 또는 1/2와 화면의 선택지를 사용한다.
+
+엔딩은 대기업 합격, 중소기업 합격, 취업 준비생, 졸업 유예, 석사과정 입학, 박사과정 입학의 6종이다. 명예의 전당과 발견 기록은 브라우저 로컬 저장소를 사용한다. 같은 주소와 브라우저 프로필에서 기록을 이어 볼 수 있다. 모바일은 브라우저 에뮬레이션으로 확인했으며 실기기 검증은 남아 있다.
+
+## 1차 팀 공유판
+
+Phase 1~2-C를 완료했다. 사계절 캠퍼스와 두 학생 외형, 공책형 게임 안내서, 인게임 HUD와 이벤트, 학년 결산, 최종 보고서, 엔딩 컬렉션과 명예의 전당을 제공한다. Phase 2-D 프롤로그와 교수 대화는 후속 작업이다.
+
+| 학년 | 계절 | 배경 |
+| --- | --- | --- |
+| 1 | 봄 | `spring-campus-single-banner.png` |
+| 2 | 여름 | `summer-campus-shared.png` |
+| 3 | 가을 | `autumn-campus-final.png` |
+| 4 | 겨울 | `winter-background.png` |
+
+메인에서 게임을 시작하고 캐릭터를 선택한다. 좌우 화살표 또는 A/D로 이동하고, Space·↑·W로 점프, ↓·S로 슬라이딩, Shift로 부스터, P·Esc로 일시정지한다. 모바일은 스와이프와 화면 버튼을 지원한다. 선택 이벤트에서는 A/B 또는 1/2와 화면의 선택지를 사용한다.
+
+엔딩은 대기업 합격, 중소기업 합격, 취업 준비생, 졸업 유예, 석사과정 입학, 박사과정 입학의 6종이다. 명예의 전당과 발견 기록은 브라우저 로컬 저장소를 사용한다. 같은 주소와 브라우저 프로필에서 기록을 이어 볼 수 있다. 모바일은 브라우저 에뮬레이션으로 확인했으며 실기기 검증은 남아 있다.
+
 ## Campus Run 로컬 실행
 
 Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실행하거나,
@@ -11,6 +41,46 @@ Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실�
 
 `dist/index.html`이 게임 진입점이고 `dist/game.js`가 러닝, 화면, 게임 진행을 연결합니다.
 `dist/`의 게임 파일은 수정 대상이므로 Git에 함께 올립니다.
+
+### 비교 프리뷰
+
+같은 로컬 주소에 다음 파라미터를 붙여 기본판과 비교할 수 있다. 프리뷰 모듈과 배포용 에셋은 모두 `dist/`에 포함된다.
+
+| 파라미터 | 모드 |
+| --- | --- |
+| `?campus=3d` | 3D 캠퍼스 |
+| `?campus=2.5d` | 일러스트 기반 2.5D 캠퍼스 |
+| `?campus=hybrid` | 2D 레이어와 3D 러너를 겹친 하이브리드 |
+| `?campus=legacy` | 초기 3D 캠퍼스 |
+| `?campus=simple&simpleBackground=single-banner` | 봄 Single Banner 비교 |
+| `?campus=simple&simpleBackground=summer-shared` | 여름 Shared 비교 |
+| `?campus=simple&simpleBackground=autumn` | 가을 합성본 비교 |
+
+### 제작 자료와 검증 자료
+
+팀원이 Git에서 받는 자료는 `dist/`의 실행판·비교 프리뷰, 테스트와 서버 스크립트, 프로젝트 문서, 그리고 `PROGRESS.md`에서 링크한 검증 캡처와 수치 기록이다.
+
+별도 제작 자료는 작업 PC의 `building-assets/`에 보존한다. 루트의 Blender·GLB와 `cherry-tree/`는 3D 모델링, `hybrid-perspective-reference/`와 관련 프리뷰 폴더는 2.5D·투영 검증에 사용한다. `campus-shared/`, `summer-campus/`, `autumn-campus/`, `simple-background-guide/`에는 계절 배경 제작용 공통 본관, 레이어, 배치 데이터와 합성 스크립트가 있다. 이 자료와 전체 검증 캡처는 로컬 보존본에서 확인한다. 가을 조경 밀도와 겨울 배너를 개선할 때도 이 자료를 사용한다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
+
+### 비교 프리뷰
+
+같은 로컬 주소에 다음 파라미터를 붙여 기본판과 비교할 수 있다. 프리뷰 모듈과 배포용 에셋은 모두 `dist/`에 포함된다.
+
+| 파라미터 | 모드 |
+| --- | --- |
+| `?campus=3d` | 3D 캠퍼스 |
+| `?campus=2.5d` | 일러스트 기반 2.5D 캠퍼스 |
+| `?campus=hybrid` | 2D 레이어와 3D 러너를 겹친 하이브리드 |
+| `?campus=legacy` | 초기 3D 캠퍼스 |
+| `?campus=simple&simpleBackground=single-banner` | 봄 Single Banner 비교 |
+| `?campus=simple&simpleBackground=summer-shared` | 여름 Shared 비교 |
+| `?campus=simple&simpleBackground=autumn` | 가을 합성본 비교 |
+
+### 제작 자료와 검증 자료
+
+팀원이 Git에서 받는 자료는 `dist/`의 실행판·비교 프리뷰, 테스트와 서버 스크립트, 프로젝트 문서, 그리고 `PROGRESS.md`에서 링크한 검증 캡처와 수치 기록이다.
+
+별도 제작 자료는 작업 PC의 `building-assets/`에 보존한다. 루트의 Blender·GLB와 `cherry-tree/`는 3D 모델링, `hybrid-perspective-reference/`와 관련 프리뷰 폴더는 2.5D·투영 검증에 사용한다. `campus-shared/`, `summer-campus/`, `autumn-campus/`, `simple-background-guide/`에는 계절 배경 제작용 공통 본관, 레이어, 배치 데이터와 합성 스크립트가 있다. 이 자료와 전체 검증 캡처는 로컬 보존본에서 확인한다. 가을 조경 밀도와 겨울 배너를 개선할 때도 이 자료를 사용한다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
 
 ## 담당 범위
 

@@ -2,52 +2,90 @@ import {newGame, tick, apply, ending, useBoost, YEAR_NAMES} from './core.js';
 import {getScenario, resolve} from './scenarios.js';
 import {createRunner, runnerKeyActions} from './runner.js';
 import {createUI} from './ui.js';
+import {createFrontScreens} from './front-screens.js';
+import {createGuidebook} from './guidebook.js';
+import {createResultsScreens} from './results-ui.js';
+import {readResults, saveResult, snapshotStats, yearReport} from './result-records.js';
 
 let state = newGame();
 let lastFrame = 0;
 let event, eventRemaining = 0, eventLimit = 7;
 let burnTime = 0, burnTaps = 0, burnPenalty = 5;
-let records = {best: 0, endings: [], runs: 0};
-try {
-  records = {...records, ...JSON.parse(localStorage.getItem('campus-run-v1') || '{}')};
-} catch {}
+const YEAR_NOTICE_SECONDS = 1.85;
+let yearNoticeRemaining = 0, yearNoticeCaught = false;
+let helpFrom;
+const records = readResults();
+let student = 'boy';
+let yearOpening = snapshotStats(state), completedYears = [];
 
 const ui = createUI();
+const guidebook = createGuidebook(document.getElementById('guidebook'), closeHelp);
+const results = createResultsScreens(document.getElementById('resultScreens'), {home: showIntro, retry: start});
 const runner = createRunner(document.getElementById('scene'), {
   onAction: action,
   sfx: ui.sfx,
   toast: ui.toast,
 });
+const front = createFrontScreens(document.getElementById('frontScreens'), {
+  select: showCharacters,
+  start: selected => { student = selected; runner.setStudent(student); start(); },
+  home: showIntro,
+  help: showHelp,
+  toggleSound: ui.toggleSound,
+  soundEnabled: ui.soundEnabled,
+  collection: () => showArchive('collection'),
+  ranking: () => showArchive('ranking'),
+});
 
 function showIntro() {
   state.mode = 'intro';
-  ui.showIntro(records, start, () => showHelp('intro'));
+  ui.clearModal();
+  results.hide();
+  front.setBlocked(false);
+  front.showMain();
+}
+
+function showArchive(type) {
+  state.mode = 'archive';
+  front.hide();
+  if (type === 'collection') results.showCollection(records);
+  else results.showRanking(records);
+}
+
+function showCharacters() {
+  state.mode = 'characterSelect';
+  front.showSelection();
 }
 
 function start() {
   state = newGame();
   state.mode = 'running';
+  yearOpening = snapshotStats(state);
+  completedYears = [];
   runner.reset();
   ui.clearModal();
+  front.hide();
+  results.hide();
   ui.banner('1학년 · 낭만의 새내기');
   ui.updateHUD(state);
 }
 
-function showHelp(back = state.mode) {
+function showHelp(event) {
+  if (!['intro', 'running', 'paused'].includes(state.mode)) return;
+  helpFrom = state.mode;
   state.mode = 'help';
-  ui.showHelp(back, () => {
-    if (back === 'intro') showIntro();
-    else {
-      state.mode = back;
-      ui.clearModal();
-    }
-  });
+  guidebook.open(event?.currentTarget);
+}
+
+function closeHelp() {
+  state.mode = helpFrom;
+  if (document.hidden && state.mode === 'running') pause();
 }
 
 function pause() {
   if (state.mode === 'running') {
     state.mode = 'paused';
-    ui.showPause(resume, start);
+    ui.showPause(resume, start, showHelp);
   } else if (state.mode === 'paused') resume();
 }
 
@@ -76,14 +114,15 @@ function choose(index, timeout = false) {
 }
 
 function showResult(title, text, changes, eyebrow) {
+  const eventResult = state.mode === 'choice';
   state.mode = 'result';
   ui.sfx('success');
   ui.updateHUD(state);
-  ui.showResult(title, text, changes, continueGame, eyebrow);
+  ui.showResult(title, text, changes, continueGame, eyebrow, eventResult);
 }
 
 function continueGame() {
-  if (state.gap <= 0) finish(true);
+  if (state.gap <= 0) beginCatch();
   else if (state.fatigue >= 100) startBurnout();
   else if (state.money <= 0) forcedWork();
   else resume();
@@ -125,21 +164,64 @@ function endBurnout() {
   ui.showBurnPenalty(burnPenalty, burnTaps);
 }
 
+function beginCatch() {
+  if (state.mode === 'catching' || state.mode === 'ended') return;
+  state.mode = 'catching';
+  ui.clearModal();
+  runner.beginCatch();
+}
+
+function showYearNotice(caught = false) {
+  state.mode = 'yearNotice';
+  yearNoticeCaught = caught;
+  yearNoticeRemaining = YEAR_NOTICE_SECONDS;
+  ui.showYearNotice(state.year, YEAR_NAMES[state.year - 1], caught);
+  ui.updateHUD(state);
+}
+
+function advanceYearNotice(dt) {
+  yearNoticeRemaining -= dt;
+  if (yearNoticeRemaining <= 0) {
+    if (yearNoticeCaught) finish(true);
+    else {
+      resume();
+      if (document.hidden) pause();
+    }
+  } else if (yearNoticeRemaining <= .28) {
+    ui.fadeYearNotice();
+  }
+}
+
 function finish(caught = false) {
+  if (state.mode === 'ended') return;
   const result = ending(state, caught);
   state.mode = 'ended';
   ui.sfx(caught ? 'lose' : 'success');
-  records.runs++;
-  records.best = Math.max(records.best, Math.floor(state.score));
-  if (!records.endings.includes(result.id)) records.endings.push(result.id);
-  try { localStorage.setItem('campus-run-v1', JSON.stringify(records)); } catch {}
+  const graduated = !caught && result.id !== 'delay';
+  const report = yearReport(state, state.year, yearOpening, caught ? 'caught' : graduated ? 'graduated' : 'deferred', student);
+  const run = {...report, caught, graduated, result, years: [...completedYears, report]};
+  saveResult(records, run);
+  ui.clearModal();
   ui.updateHUD(state);
-  ui.showEnding(state, result, records, caught, start, showIntro);
+  results.showYear(report, () => results.showEnding(result, student, () => results.showFinal(run, records)));
+}
+
+function showCompletedYear() {
+  const report = yearReport(state, state.year - 1, yearOpening, 'advance', student);
+  completedYears.push(report);
+  state.mode = 'yearReport';
+  ui.updateHUD(state);
+  results.showYear(report, () => {
+    if (state.mode !== 'yearReport') return;
+    results.hide();
+    yearOpening = snapshotStats(state);
+    showYearNotice();
+  });
 }
 
 function processSignal(signal) {
   switch (signal) {
-    case 'caught': finish(true); break;
+    case 'caught': beginCatch(); break;
     case 'finish': finish(); break;
     case 'choice': showChoice(); break;
     case 'work': forcedWork(); break;
@@ -154,10 +236,7 @@ function processSignal(signal) {
         '성적 우수 보상',
       );
       break;
-    case 'year':
-      ui.banner(`${state.year}학년 · ${YEAR_NAMES[state.year - 1]}`);
-      ui.toast('새 학년! 선택 시간이 짧아지고 추격 속도가 빨라집니다.');
-      break;
+    case 'year': showCompletedYear(); break;
   }
 }
 
@@ -176,12 +255,15 @@ function renderFrame(time) {
   switch (state.mode) {
     case 'running':
       processSignal(tick(state, dt));
-      if (state.mode === 'running' && runner.step(state, dt)) finish(true);
+      if (state.mode === 'running' && runner.step(state, dt)) beginCatch();
       break;
     case 'choice':
       eventRemaining -= dt;
       if (eventRemaining <= 0) choose(1, true);
       else ui.updateChoiceTimer(eventRemaining, eventLimit);
+      break;
+    case 'yearNotice':
+      advanceYearNotice(dt);
       break;
     case 'burnout':
       burnTime += dt;
@@ -192,7 +274,7 @@ function renderFrame(time) {
       burnPenalty -= dt;
       state.gap = Math.max(0, state.gap - dt * 1.05);
       ui.updateBurnPenalty(burnPenalty);
-      if (state.gap <= 0) finish(true);
+      if (state.gap <= 0) beginCatch();
       else if (burnPenalty <= 0) {
         resume();
         ui.toast('다시 달립니다. 피로도 48로 회복!');
@@ -200,11 +282,28 @@ function renderFrame(time) {
       break;
   }
   ui.frame(state, time, dt);
-  runner.render(state, time, dt);
+  const catchFinished = runner.render(state, time, dt);
+  if (state.mode === 'catching' && catchFinished) showYearNotice(true);
 }
 
 document.addEventListener('keydown', event => {
+  if (results.visible()) {
+    if (event.code === 'Escape' && state.mode !== 'yearReport') results.back();
+    return;
+  }
+  if (state.mode === 'help' || state.mode === 'yearNotice') return;
   const key = event.code;
+  if (state.mode === 'intro' || state.mode === 'characterSelect') {
+    if (key === 'Escape' && state.mode === 'characterSelect') showIntro();
+    else if (state.mode === 'intro' && event.target === document.body &&
+             !event.repeat && (key === 'Space' || key === 'Enter')) {
+      event.preventDefault();
+      showCharacters();
+    }
+    return;
+  }
+  if (key === 'Space' && event.target instanceof HTMLButtonElement &&
+      (state.mode === 'paused' || state.mode === 'choice')) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) event.preventDefault();
   if (event.repeat) return;
   if (state.mode === 'choice') {
@@ -214,7 +313,6 @@ document.addEventListener('keydown', event => {
   }
   if (key === 'Space' || key === 'Enter') {
     if (state.mode === 'result') { ui.continueResult(); return; }
-    if (state.mode === 'intro') { start(); return; }
   }
   if (key === 'KeyP' || key === 'Escape') { pause(); return; }
   const input = runnerKeyActions[key];
@@ -224,9 +322,7 @@ document.addEventListener('keydown', event => {
 ui.bindControls({
   onAction: action,
   pause,
-  help: () => {
-    if (['running', 'intro', 'paused'].includes(state.mode)) showHelp();
-  },
+  help: showHelp,
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state.mode === 'running') pause();

@@ -5,3 +5,15 @@ Thumbs.db
 .env
 .env.*
 .openai/
+.aws/
+.thumbnails/
+.cache/
+.browser-cache/
+.browser-profile/
+/local-backups/
+.aws/
+.thumbnails/
+.cache/
+.browser-cache/
+.browser-profile/
+/local-backups/
