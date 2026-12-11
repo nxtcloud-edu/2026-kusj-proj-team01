@@ -1,15 +1,20 @@
 import * as THREE from './vendor/three.module.js';
-import {speed, hit, collect, dodge, clamp, eventTimes, HIT_GAP} from './core.js';
+import {createCharacterVisuals} from './characters.js';
+import {createSpringCampus} from './spring-campus.js';
+import {createIllustratedCampus} from './illustrated-campus.js';
+import {staticCameraHeight, staticComposition} from './static-campus-scenery.js';
+import {campusComparisonLink, createHybridCampus, hybridComparisonRandom} from './hybrid-campus.js';
+import {createSimpleCampus} from './simple-campus.js';
+import {speed, hit, collect, dodge, clamp, HIT_GAP} from './core.js';
 import {getScenario} from './scenarios.js';
 // 러닝 규칙(판정·줄 생성·수직 이동)은 runner-rules.js, 장애물 정의는 obstacles.js, 모델은 props.js,
-// 자세는 anim.js, 효과는 fx.js, 갈림길은 branch.js, 선택 연동 아이템은 items.js에 있다. 이 파일은 3D 장면과 연결을 맡는다.
-import {LANE_WIDTH,LANE_DAMP,REMOVE_Z,SPAWN_Z,ITEM_HEIGHT,PLAYER_Z,DECK,SLIDE_DURATION,JUMP_HEIGHT,HIT_WINDOW_FRONT,HIT_WINDOW_BACK,laneToX,moveLane,spawnInterval,spawnProgress,rowSpacing,sweepItem,createRowPlanner,AIR_COIN_BONUS,newVertical,advanceVertical,canJump,startJump,padJump,supportHeight,canEnterLane,moverX,wheelDelta} from './runner-rules.js';
+// 자세는 anim.js, 효과는 fx.js, 선택 연동 아이템은 items.js에 있다. 이 파일은 3D 장면과 연결을 맡는다.
+import {LANE_WIDTH,LANE_DAMP,REMOVE_Z,SPAWN_Z,ITEM_HEIGHT,PLAYER_Z,DECK,SLIDE_DURATION,JUMP_HEIGHT,HIT_WINDOW_FRONT,HIT_WINDOW_BACK,laneToX,moveLane,spawnInterval,spawnProgress,sweepItem,createRowPlanner,AIR_COIN_BONUS,newVertical,advanceVertical,canJump,startJump,padJump,supportHeight,canEnterLane,moverX,wheelDelta} from './runner-rules.js';
 import {createObjectPool,createResourceCache} from './pool.js';
 import {buildProp,updateProps,propStats} from './props.js';
-import {LEGACY_KIND,SEGMENT_LENGTH} from './obstacles.js';
+import {LEGACY_KIND} from './obstacles.js';
 import {advancePhase,leanFromVelocity,poseState,playerPose,chasePose,landingSquash,applyPose} from './anim.js';
 import {createFx} from './fx.js';
-import {chooseBranch,newBranch,entryLayout,canSpawnSign,forkWindowClear,shouldWarn,nextForkAt,filterApproachPlan,reachedDecision,initialSegmentZ,nextSegmentZ,pathRowsEnded,cameraSwing} from './branch.js';
 import {createItemTracker,createChoiceObserver,onItemCollected,ITEM_COLOR} from './items.js';
 
 export const runnerKeyActions = {
@@ -23,17 +28,38 @@ const MOVER_CHANCE = [0, 0, .25, .35]; // 학년별 좌우로 움직이는 장�
 const DIVE_SPEED = 22;                 // 공중에서 아래 키: 급강하 속도(m/s)
 const DECK_BOOST_SECONDS = 2.2;        // 고가 데크 완주 보상 가속
 
-export function createRunner(container, {onAction, sfx, toast, banner = () => {}}) {
+export function createRunner(container, {onAction, sfx, toast}) {
   let lane = 0, laneX = 0, jumpTime = 0, slideTime = 0;
   let worldTime = 0, items = [], spawnTime = 0, shake = 0;
   let vs = newVertical(), deckRun = false;   // 수직 상태(점프·낙하·데크 높이), 고가 데크를 타고 달리는 중인지
 
   // Lightweight, original low-poly campus. All geometry is generated locally.
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+  const campusQuery=new URLSearchParams(location.search);
+  const campusMode=campusQuery.get('campus') ?? 'simple';
+  const simpleBackground=campusQuery.get('simpleBackground');
+  const previewSeason=simpleBackground==='autumn'?3:['summer','summer-far','summer-layered','summer-shared'].includes(simpleBackground)?2:null;
+  const isSimple=campusMode==='simple';
+  const isHybrid=campusMode==='hybrid'||isSimple;
+  const rowRandom=hybridComparisonRandom(campusQuery);
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:isHybrid,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0x79c5df);container.appendChild(renderer.domElement);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x79c5df);scene.fog=new THREE.Fog(0x8ecedc,42,150);
   const camera=new THREE.PerspectiveCamera(59,innerWidth/innerHeight,.1,240);camera.position.set(0,6.1,12.6);camera.lookAt(0,1,-15);
   scene.add(new THREE.HemisphereLight(0xf0fbff,0x42645b,2.1));const sun=new THREE.DirectionalLight(0xffe7b3,3.1);sun.position.set(-20,35,15);scene.add(sun);
+  const hybrid=isSimple?createSimpleCampus(container,camera,campusQuery):isHybrid?createHybridCampus(container,camera,campusQuery):null;
+  if(hybrid){
+    renderer.domElement.dataset.hybrid='gameplay';
+    renderer.domElement.style.position='relative';
+    renderer.setClearColor(0,0);
+    scene.background=null;
+    scene.fog=null;
+    sun.color.setHex(0xffefe7);
+    sun.intensity=2.7;
+  }else if(campusQuery.get('debug')==='1'&&(campusMode==='3d'||!campusMode)){
+    const compare=campusComparisonLink('Hybrid ↗','hybrid');
+    compare.style.cssText+=';position:fixed;z-index:7;bottom:84px;right:12px;background:#102837;padding:7px;font:12px monospace';
+    document.body.append(compare);
+  }
   const boxGeometry=new THREE.BoxGeometry(1,1,1),sphereGeometry=new THREE.SphereGeometry(1,12,8),cylinderGeometry=new THREE.CylinderGeometry(1,1,1,10),coneGeometry=new THREE.ConeGeometry(1,1,8);
   const mats={};function mat(color){return mats[color]||(mats[color]=new THREE.MeshStandardMaterial({color,roughness:.8}));}
   function mesh(g,parent,x,y,z,sx,sy,sz,color){const o=new THREE.Mesh(g,typeof color==='object'?color:mat(color));o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o;}
@@ -44,29 +70,38 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
   // 간판 지오메트리·재질(텍스처 포함)은 크기·문구별로 한 번만 만들어 공유한다. dispose하지 않는다.
   const signGeometries=createResourceCache(),signMaterials=createResourceCache();
   function sign(parent,text,x,y,z,w=5,h=1,bg){const m=new THREE.Mesh(signGeometries.get(`${w}x${h}`,()=>new THREE.PlaneGeometry(w,h)),signMaterials.get(`${text}|${bg}`,()=>new THREE.MeshBasicMaterial({map:textTexture(text,bg),side:THREE.DoubleSide})));m.position.set(x,y,z);parent.add(m);return m;}
-  box(scene,0,-.24,-82,12,.4,220,0x546a77);box(scene,-9,-.2,-82,5.8,.45,220,0xdac8a3);box(scene,9,-.2,-82,5.8,.45,220,0xdac8a3);
-  for(const x of[-4.1,4.1])box(scene,x,.01,-82,.12,.05,220,0xffd45b);
-  for(const x of[-1.37,1.37])box(scene,x,.005,-82,.05,.04,220,0x8da7ac);
-  const roadMarks=new THREE.Group();scene.add(roadMarks);for(let j=0;j<39;j++){for(const x of[-1.37,1.37])box(roadMarks,x,.035,-j*5,.07,.02,2,0xe6ece2);for(const x of[-4.5,4.5])box(roadMarks,x,.05,-j*5,.5,.13,2.7,j%2?0xf4d769:0xf2efe2);}
-  const scenery=new THREE.Group();scene.add(scenery);const sections=[];
+  const legacyCampus=new THREE.Group();if(!hybrid)scene.add(legacyCampus);
+  const composition=staticComposition(campusQuery);
+  const springCampus=isHybrid||campusMode==='legacy'?null:campusMode==='2.5d'?createIllustratedCampus(scene,camera):createSpringCampus(scene);
+  const roadMarks=new THREE.Group(),scenery=new THREE.Group(),sections=[];
+  if(!hybrid){
+  box(legacyCampus,0,-.24,-82,12,.4,220,0x546a77);box(legacyCampus,-9,-.2,-82,5.8,.45,220,0xdac8a3);box(legacyCampus,9,-.2,-82,5.8,.45,220,0xdac8a3);
+  for(const x of[-4.1,4.1])box(legacyCampus,x,.01,-82,.12,.05,220,0xffd45b);
+  for(const x of[-1.37,1.37])box(legacyCampus,x,.005,-82,.05,.04,220,0x8da7ac);
+  legacyCampus.add(roadMarks);for(let j=0;j<39;j++){for(const x of[-1.37,1.37])box(roadMarks,x,.035,-j*5,.07,.02,2,0xe6ece2);for(const x of[-4.5,4.5])box(roadMarks,x,.05,-j*5,.5,.13,2.7,j%2?0xf4d769:0xf2efe2);}
+  legacyCampus.add(scenery);
+  }
   const buildingColors=[0xd87655,0xe4b466,0x76a299,0x7597b6,0xc1a27b,0xc77867];
   // 학년별로 색이 바뀌는 나뭇잎 재질 (봄 벚꽃 -> 여름 신록 -> 가을 단풍 -> 겨울 눈)
   const leafA=new THREE.MeshStandardMaterial({color:0xf2a7c3,roughness:.8}),leafB=new THREE.MeshStandardMaterial({color:0xf7c6d8,roughness:.8}),pineLeaf=new THREE.MeshStandardMaterial({color:0x3d7b64,roughness:.8});
   function tree(parent,x,z,pine=false){cyl(parent,x,1.4,z,.16,2.8,0x72523c);if(pine){for(let k=0;k<3;k++)mesh(coneGeometry,parent,x,2.8+k*.8,z,1.5-k*.3,2.2,1.5-k*.3,pineLeaf);}else{sphere(parent,x,3.5,z,1.45,1.7,1.45,leafA);sphere(parent,x+.7,3.4,z+.2,1,1.25,1.1,leafB);}}
   function lamp(parent,x,z){cyl(parent,x,2.3,z,.055,4.6,0x213e46);box(parent,x,4.75,z,.4,.42,.4,0xffedb5);box(parent,x,5,z,.6,.1,.6,0x294a4e);}
+  if(!hybrid){
   for(let i=0;i<11;i++){const section=new THREE.Group();section.position.z=-i*20;sections.push(section);scenery.add(section);for(const side of[-1,1]){const x=side*11.6,h=8+(i*7%6);box(section,x,h/2,-8,8,h,17,buildingColors[(i+(side>0?2:0))%buildingColors.length]);box(section,x,h+.2,-8,8.4,.4,17.5,0xf1d9aa);box(section,side*7.5,1.45,-7,.17,2.9,2,0x1f414b);for(let f=0;f<Math.floor(h/2.5);f++)for(let w=0;w<4;w++){box(section,side*7.54,2.5+f*2.5,-2.5-w*3.9,.16,1.4,1.4,0xf7df94);box(section,side*7.43,2.5+f*2.5,-2.5-w*3.9,.18,1.5,.06,0xe6c397);}
    tree(section,side*5.7,-15,i%3===0);lamp(section,side*4.95,-4);if(i%3===0){box(section,side*5.8,.45,-9,.8,.9,2.3,0x54725d);box(section,side*5.8,.95,-9,1,.15,2.5,0x97714d);}}
    if(i%4===1){box(section,-4.8,3.2,-18,.13,6.4,.13,0x294f53);box(section,4.8,3.2,-18,.13,6.4,.13,0x294f53);box(section,0,6.35,-18,9.7,.17,.17,0x294f53);sign(section,['도전하는 청춘','졸업을 향해!','CAMPUS LIFE'][i%3],0,5.6,-18,7.4,1.2);}
   }
   // Skyline, clouds and distant university clock tower.
-  box(scene,0,10,-165,13,20,12,0xd2bd8c);box(scene,0,23,-165,7,7,7,0xc5aa76);mesh(coneGeometry,scene,0,29,-165,6,6,6,0x3f7377);sphere(scene,0,23,-161.4,1.8,1.8,.06,0xfff4cd);box(scene,0,23.6,-161.25,.12,1.3,.08,0x274856);box(scene,.5,23,-161.25,1,.12,.08,0x274856);
-  for(let i=0;i<12;i++){sphere(scene,(i%2?-1:1)*(18+i*4),20+(i%4)*3,-25-i*13,5+i%3,1.2,2.8,0xe5f5ef);}
+  box(legacyCampus,0,10,-165,13,20,12,0xd2bd8c);box(legacyCampus,0,23,-165,7,7,7,0xc5aa76);mesh(coneGeometry,legacyCampus,0,29,-165,6,6,6,0x3f7377);sphere(legacyCampus,0,23,-161.4,1.8,1.8,.06,0xfff4cd);box(legacyCampus,0,23.6,-161.25,.12,1.3,.08,0x274856);box(legacyCampus,.5,23,-161.25,1,.12,.08,0x274856);
+  for(let i=0;i<12;i++){sphere(legacyCampus,(i%2?-1:1)*(18+i*4),20+(i%4)*3,-25-i*13,5+i%3,1.2,2.8,0xe5f5ef);}
+  }
   function character(prof=false){const g=new THREE.Group();const skin=0xf1be91,shirt=prof?0xc19b6f:0xf1e7cf,pants=prof?0x263f49:0x255e78;
    const hips=new THREE.Group();g.add(hips);const body=box(hips,0,1.48,0,.65,.78,.37,shirt);const neck=cyl(hips,0,1.99,0,.12,.19,skin);sphere(hips,0,2.23,0,.29,.34,.27,skin);sphere(hips,0,2.43,-.01,.31,.17,.29,prof?0x4e5150:0x34414b);if(!prof){sphere(hips,0,2.45,0,.33,.2,.3,0xe8dec7);box(hips,0,2.38,-.26,.4,.07,.22,0xf5eee1);box(hips,0,1.5,.28,.52,.61,.25,0x2a8c9a);box(hips,0,1.4,.44,.4,.22,.1,0xf7b74f);box(hips,0,1.64,.43,.25,.14,.08,0xf1d775);for(const x of[-.23,.23])box(hips,x,1.5,.17,.06,.74,.06,0xd6b95d);}else{box(hips,0,1.65,.2,.12,.3,.1,0x733d3a);box(hips,0,1.36,.22,.18,.37,.1,0xede5cf);box(hips,0,2.27,-.265,.5,.065,.05,0x222f39);}
    const arms=[],legs=[];for(const side of[-1,1]){const a=new THREE.Group();a.position.set(side*.43,1.75,0);hips.add(a);box(a,0,-.23,0,.22,.5,.23,shirt);box(a,0,-.53,-.08,.17,.27,.18,skin);arms.push(a);const l=new THREE.Group();l.position.set(side*.19,1.08,0);hips.add(l);box(l,0,-.33,0,.24,.65,.27,pants);box(l,0,-.76,0,.22,.3,.24,pants);box(l,0,-.91,-.10,.27,.16,.45,prof?0x303a3f:0xe89248);box(l,0,-1.01,-.1,.28,.04,.46,0xe8e8d9);legs.push(l);}
    const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,20),new THREE.MeshBasicMaterial({color:0x162e3c,transparent:true,opacity:.23,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.03;scene.add(shadow);
    scene.add(g);return {g,hips,arms,legs,shadow};}
   const player=character(),professor=character(true);player.g.position.set(0,0,4);professor.g.position.set(-.9,0,7.2);
+  const characters=createCharacterVisuals(player,professor);
   // 자세 계산은 anim.js, 파티클·속도선·잔상은 fx.js. 교수님 뒤에는 가까워질수록 붉어지는 후광을 둔다.
   const fx=createFx(scene),fxState={};
   const aura=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.8),new THREE.MeshBasicMaterial({color:0xff3b3b,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));aura.position.set(0,1.5,-.35);professor.g.add(aura);
@@ -79,13 +114,13 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
   function buildItemGroup(key){if(key!=='coin')return buildProp(key);const g=new THREE.Group();g.userData.poolKey=key;const ring=new THREE.Mesh(coinGeo,coinMat);ring.position.y=1.1;g.add(ring);const star=box(g,0,1.1,0,.25,.25,.08,0xffec8d);star.rotation.z=Math.PI/4;return g;}
   // 같은 종류의 아이템 그룹을 재사용한다. 지오메트리·재질은 모듈 전체에서 공유하므로 반납 시 dispose하지 않는다.
   const itemPool=createObjectPool({create:buildItemGroup,maxFree:48,reset:g=>{g.visible=true;g.position.set(0,0,0);g.rotation.set(0,0,0);if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.set(0,0,0);}});
-  // opts: { baseY(놓인 높이), air(공중 코인), move(가로 이동), item(선택 연동 아이템), noJudge, removeZ }.
+  // opts: { baseY(놓인 높이), air(공중 코인), move(가로 이동), item(선택 연동 아이템) }.
   // 'mover'는 기존 팀의 좌우로 움직이는 장애물(책 더미 모양)이다.
-  function spawnItem(type,l,z,kind,opts={}){const key=type==='coin'?(opts.item?`item_${opts.item}`:'coin'):type==='mover'?'bookpile':(kind||LEGACY_KIND[type]);const g=itemPool.acquire(key);const baseY=opts.baseY||0;g.position.set(laneToX(l),baseY,z);const it={type,kind:type==='coin'||type==='mover'?undefined:key,lane:l,g,done:false,height:ITEM_HEIGHT[type],baseY,air:!!opts.air,removeZ:type==='deck'?REMOVE_Z+DECK.length/2:REMOVE_Z};if(opts.move){it.move=opts.move;g.position.x=moverX(it.move,laneToX(l),z);g.rotation.y=it.move.x0>laneToX(l)?Math.PI:0;}if(type==='mover')it.t=Math.random()*Math.PI*2;if(opts.item)it.item=opts.item;if(opts.noJudge)it.noJudge=true;if(opts.removeZ)it.removeZ=opts.removeZ;scene.add(g);items.push(it);return g;}
+  function spawnItem(type,l,z,kind,opts={}){const key=type==='coin'?(opts.item?`item_${opts.item}`:'coin'):type==='mover'?'bookpile':(kind||LEGACY_KIND[type]);const g=itemPool.acquire(key);const baseY=opts.baseY||0;g.position.set(laneToX(l),baseY,z);const it={type,kind:type==='coin'||type==='mover'?undefined:key,lane:l,g,done:false,height:ITEM_HEIGHT[type],baseY,air:!!opts.air,removeZ:type==='deck'?REMOVE_Z+DECK.length/2:REMOVE_Z};if(opts.move){it.move=opts.move;g.position.x=moverX(it.move,laneToX(l),z);g.rotation.y=it.move.x0>laneToX(l)?Math.PI:0;}if(type==='mover')it.t=Math.random()*Math.PI*2;if(opts.item)it.item=opts.item;scene.add(g);items.push(it);return g;}
   const deckList=()=>{const out=[];for(const it of items)if(it.type==='deck')out.push({lane:it.lane,z:it.g.position.z});return out;};
   function releaseItem(it){scene.remove(it.g);itemPool.release(it.g);}
   function clearItems(){for(const it of items)releaseItem(it);items=[];}
-  const rowPlanner=createRowPlanner(Math.random,{features:true});   // features: 고가 데크·점프대·위험 코인·이동 장애물
+  const rowPlanner=createRowPlanner(rowRandom,{features:true});   // features: 고가 데크·점프대·위험 코인·이동 장애물
 
   // ---- 선택 연동 아이템(items.js) ----
   // game.js는 선택 결과를 러너에 알리지 않으므로, 선택 화면의 시나리오와 선택 기록(state.history)으로 고른 선택지를 찾는다(items.js createChoiceObserver).
@@ -95,40 +130,14 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
   function syncItems(state){const id=itemTracker.current(state.elapsed);if(id===shownItem)return;shownItem=id;const key=id?`item_${id}`:'coin';
     for(const it of items){if(it.type!=='coin'||it.done||(it.item||null)===id)continue;const old=it.g,g=itemPool.acquire(key);g.position.copy(old.position);g.rotation.copy(old.rotation);g.visible=true;scene.add(g);releaseItem({g:old});it.g=g;if(id)it.item=id;else delete it.item;}}
 
-  // ---- 갈림길(branch.js): 표지 → 레인으로 선택 → 골목/강의동 구간 → 도로 복귀 ----
-  // 월드를 회전시키지 않고 환경 구간 교체, 암전, 시선 흔들림으로 꺾어 들어가는 느낌을 준다.
-  let branch=newBranch();
-  const fadeEl=document.createElement('div');fadeEl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:4;';document.body.appendChild(fadeEl);
-  // 갈림길 배경색: 계절 색 위에 덧입혀 경로에 있는 동안만 보이고, 도로로 돌아오면 계절 색으로 돌아간다.
-  const TINT={alley:[0x3b4560,0x4a5470],hall:[0xcfd8e0,0xdce4ea]},tintBg=new THREE.Color(),tintFog=new THREE.Color();let tintK=0,tintTo=TINT.alley;
-  function spawnEnv(path,z){spawnItem('env',0,z,path,{noJudge:true,removeZ:REMOVE_Z+SEGMENT_LENGTH/2});branch.segsSpawned++;branch.lastSeg=items[items.length-1];}
-  function spawnFork(){spawnItem('fork',0,SPAWN_Z,'fork',{noJudge:true,removeZ:REMOVE_Z+24});branch.sign=items[items.length-1];branch.phase='approach';branch.warned=false;branch.count++;}
-  function enterPath(pick,state,runSpeed){const b=branch;b.path=pick;b.envKind=pick;b.phase='path';b.segsSpawned=0;b.yaw=pick==='alley'?-1:1;b.fade=1;
-    toast(pick==='alley'?'좁은 캠퍼스 뒷골목!':'강의동 복도 진입!');sfx('success');   // 화면 전환(암전)과 같은 프레임에 안내한다
-    for(let i=items.length-1;i>=0;i--){const it=items[i];if(it.type!=='fork'&&it.g.position.z<-6){releaseItem(it);items.splice(i,1);}}   // 입구 앞에 남은 코인만 치운다(장애물은 만들지 않았다)
-    for(const z of initialSegmentZ())spawnEnv(pick,z);
-    // 빈 길 방지: 현재 레인에 코인(활성 아이템)을 바로 앞부터 깔고, 안전 구간 뒤부터 SPAWN_Z까지 평소 줄 간격으로 경로 줄을 미리 놓는다.
-    const layout=entryLayout(runSpeed,rowSpacing(state.year)),itemId=itemTracker.current(state.elapsed);
-    for(const z of layout.coins)spawnItem('coin',lane,z,undefined,itemId?{item:itemId}:{});
-    for(const z of layout.rows)spawnPlan(rowPlanner.next(state.year,pick),state,z-SPAWN_Z);
-    spawnTime=spawnInterval(state.year);}   // 마지막 미리 놓은 줄이 SPAWN_Z에 있으므로 다음 줄은 평소 간격 뒤에 나온다
-  function branchTick(state,runSpeed){const b=branch;
-    if(b.phase==='approach'&&shouldWarn(b,b.sign.g.position.z,runSpeed)){b.warned=true;banner('갈림길! 왼쪽 골목 · 가운데 직진 · 오른쪽 강의동');toast('레인을 옮겨 길을 고르세요 (← 골목 / ↑ 직진 / → 강의동)');}   // 결정선 약 3초 전 안내
-    if(b.phase==='approach'&&reachedDecision(b.sign.g.position.z)){const pick=chooseBranch(laneX);b.choices[pick]++;if(pick==='road'){b.phase='idle';b.forkAt=nextForkAt(state.elapsed,'road');toast('직진! 평소 캠퍼스 도로');}else enterPath(pick,state,runSpeed);}
-    else if(b.phase==='path'){const nz=nextSegmentZ(b,b.lastSeg.g.position.z);if(nz!==null)spawnEnv(b.envKind,nz);if(pathRowsEnded(b,b.lastSeg.g.position.z)){b.phase='exit';b.path='road';}}
-    else if(b.phase==='exit'&&!items.some(i=>i.type==='env')){b.phase='idle';b.forkAt=nextForkAt(state.elapsed,b.envKind);}}
-  // 줄 생성기 계획 하나를 배치한다. dz는 SPAWN_Z 기준 계획을 앞으로 당기는 거리(경로 진입 직후 미리 놓는 줄에만 사용, 평소에는 0).
-  function spawnPlan(plan,state,dz){const all=[...plan,...(plan.extras||[])];if(dz)for(const p of all)p.z+=dz;
-    if([...plan,...(plan.extras||[])].some(p=>p.type==='deck'||p.type==='pad'))branch.lastDeckAt=state.elapsed;   // 데크·점프대 직후에는 표지를 내지 않는다
+  function spawnPlan(plan,state){
     const itemId=itemTracker.current(state.elapsed);if(itemId)for(const p of [...plan,...(plan.extras||[])])if(p.type==='coin')p.item=itemId;   // 마지막 선택에 맞는 아이템으로 지상·공중·데크 코인을 모두 바꾼다(판정은 코인과 같다)
     for(const p of plan)spawnItem(p.type,p.lane,p.z,p.kind,p);for(const p of plan.extras||[])spawnItem(p.type,p.lane,p.z,p.kind,p);}
   // 한 줄을 만든다. 반환값이 true이면 팀의 좌우 이동 장애물(mover) 한 줄이라 다음 줄 간격을 조금 더 둔다.
   function spawnRow(state){
-    if(canSpawnSign(branch,state.elapsed,forkWindowClear(state.yearTime,state.eventIndex,baseSpeedOf(state.year),eventTimes(state)))){spawnFork();return false;}   // 표지는 줄 하나를 대신해 나오므로 앞 장애물과 한 줄 간격이 보장된다
     // 기존 팀 기능: 3·4학년에는 좌우로 움직이는 장애물 한 줄이 나온다. 갈림길 구간과 데크·점프대 근처에서는 나오지 않는다.
-    if(branch.phase==='idle'&&Math.random()<MOVER_CHANCE[state.year-1]&&!items.some(i=>i.type==='deck'||i.type==='pad')){spawnItem('mover',0,SPAWN_Z);return true;}
-    let plan=rowPlanner.next(state.year,branch.phase==='path'?branch.path:'road');if(branch.phase==='approach')plan=filterApproachPlan(plan);   // 선택 구간 앞에서는 코인만 나온다
-    spawnPlan(plan,state,0);
+    if(rowRandom()<MOVER_CHANCE[state.year-1]&&!items.some(i=>i.type==='deck'||i.type==='pad')){spawnItem('mover',0,SPAWN_Z);return true;}
+    spawnPlan(rowPlanner.next(state.year),state);
     return false;
   }
 
@@ -144,13 +153,16 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
   const fallCount=220,fallPos=new Float32Array(fallCount*3);
   for(let i=0;i<fallCount;i++){fallPos[i*3]=(Math.random()-.5)*34;fallPos[i*3+1]=Math.random()*16;fallPos[i*3+2]=-55+Math.random()*65;}
   const fallGeo=new THREE.BufferGeometry();fallGeo.setAttribute('position',new THREE.BufferAttribute(fallPos,3));
-  const fallMat=new THREE.PointsMaterial({color:0xffc9dc,size:.28,transparent:true,opacity:.9,depthWrite:false});
+  const fallMat=new THREE.PointsMaterial({color:0xffc9dc,size:hybrid?.avenueFor(1)? .10 : .28,transparent:true,opacity:.9,depthWrite:false});
   const fallPoints=new THREE.Points(fallGeo,fallMat);fallPoints.frustumCulled=false;scene.add(fallPoints);
   let fallSpeed=1.6;
   function updateSeason(year,dt){
     const s=seasons[clamp(year,1,4)-1],k=1-Math.exp(-2.2*dt);
     skyNow.lerp(tmpColor.set(s.sky),k);fogNow.lerp(tmpColor.set(s.fog),k);scene.background.copy(skyNow);scene.fog.color.copy(fogNow);renderer.setClearColor(skyNow);
     leafA.color.lerp(tmpColor.set(s.a),k);leafB.color.lerp(tmpColor.set(s.b),k);pineLeaf.color.lerp(tmpColor.set(s.pine),k);
+    updateFall(s,k,dt);
+  }
+  function updateFall(s,k,dt){
     fallMat.color.lerp(tmpColor.set(s.fall),k);fallMat.opacity+=(s.fallOn-fallMat.opacity)*k;fallPoints.visible=fallMat.opacity>.03;fallSpeed+=(s.fallSpeed-fallSpeed)*k;
     if(!fallPoints.visible)return;
     for(let i=0;i<fallCount;i++){const j=i*3;fallPos[j+1]-=fallSpeed*dt*(.6+(i%5)*.15);fallPos[j]+=Math.sin(worldTime*.02+i)*dt*.6;if(fallPos[j+1]<0){fallPos[j+1]=16;fallPos[j]=(Math.random()-.5)*34;}}
@@ -169,7 +181,7 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
   }
 
   // 재시작: 아이템·줄 생성기·수직 상태·연출·갈림길·선택 아이템을 모두 처음 상태로 되돌린다.
-  function reset(){clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;spawnTime=.3;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;branch=newBranch();tintK=0;itemTracker.reset();shownItem=null;choiceObserver.reset();fadeEl.style.opacity=0;
+  function reset(){springCampus?.reset();hybrid?.reset();characters.reset();player.g.position.z=PLAYER_Z;professor.g.position.set(-.9,0,6);clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;spawnTime=.3;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;itemTracker.reset();shownItem=null;choiceObserver.reset();
     for(let i=0;i<6;i++)spawnItem('coin',0,-12-i*4);spawnItem('barrier',0,-52,'fence');spawnItem('coin',-1,-53);spawnItem('coin',-1,-57);}
 
   // 레인 이동은 높은 지면(데크 옆면)으로는 막히고, 점프·슬라이딩은 지면에 붙어 있을 때만 가능하다.
@@ -182,7 +194,7 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
 
   // 한 프레임 진행. 반환값 true = 추격 거리 0(붙잡힘). game.js가 finish(true)를 호출한다.
   function step(state,dt){
-    syncItems(state);const runSpeed=speed(state);worldTime+=dt*runSpeed;spawnTime-=spawnProgress(dt,runSpeed,state.year);if(spawnTime<=0){const lone=spawnRow(state);spawnTime=spawnInterval(state.year)+(lone?.45:0);}branchTick(state,runSpeed);
+    syncItems(state);const runSpeed=speed(state);worldTime+=dt*runSpeed;spawnTime-=spawnProgress(dt,runSpeed,state.year);if(spawnTime<=0){const lone=spawnRow(state);spawnTime=spawnInterval(state.year)+(lone?.45:0);}
     const laneXNext=THREE.MathUtils.damp(laneX,laneToX(lane),LANE_DAMP,dt);
     // 1) 아이템 이동 (코인 회전, 자전거·카트의 가로 이동과 바퀴 회전, 팀의 mover 좌우 이동)
     for(const it of items){it.zPrev=it.g.position.z;it.g.position.z+=runSpeed*dt;if(it.type==='coin'){it.g.rotation.y+=dt*3.5;it.g.position.y=(it.baseY||0)+Math.sin(worldTime*.07+it.g.position.z)*.08;}
@@ -199,59 +211,86 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
       if(!d)deckRun=false;else if(d.z+DECK.length/2-PLAYER_Z>=DECK.length){deckRun=false;state.boost=Math.max(state.boost,DECK_BOOST_SECONDS);state.score+=300;toast('고가 완주! 가속 + 300점');sfx('success');}}
     // 3) 판정 (프레임 시작·끝의 실제 발 높이를 보간해 사용)
     const motion={laneX0:laneX,laneX1:laneXNext,jumpTime:jt0,slideTime:st0,dt,y0,y1:vs.y};
-    for(const it of items){if(it.type==='deck')continue;if(it.noJudge)continue;   // 갈림길 표지와 환경 구간은 판정이 없다
+    for(const it of items){if(it.type==='deck')continue;
       if(it.type==='mover'){   // 기존 팀 규칙: 지나가는 순간 같은 위치에 있으면 충돌, 아니면 회피
-        if(!it.done&&it.zPrev<=HIT_WINDOW_FRONT&&it.g.position.z>=HIT_WINDOW_BACK){it.done=true;if(Math.abs(laneXNext-it.g.position.x)<1.2){if(hit(state)){shake=.35;hitLunge=1;fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}}else dodge(state);}
+        if(!it.done&&it.zPrev<=HIT_WINDOW_FRONT&&it.g.position.z>=HIT_WINDOW_BACK){it.done=true;if(Math.abs(laneXNext-it.g.position.x)<1.2){if(hit(state)){shake=.35;hitLunge=1;characters.impact();fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}}else dodge(state);}
         continue;}
       const swept=sweepItem(it,it.zPrev,it.g.position.z,motion),result=swept.outcome;
       if(result==='collect'){collect(state);sfx('coin');it.g.visible=false;fx.itemBurst(it.g.position.x,it.g.position.y+1.1,PLAYER_Z,runSpeed,it.item?ITEM_COLOR[it.item]:0xffd45a,it.item?16:10);if(it.item)onItemCollected(it.item,state);if(it.air)state.score+=AIR_COIN_BONUS;}   // 공중 코인은 점수 보너스
       else if(result==='avoid'){if(swept.threatened)dodge(state);}   // 멀리 떨어진 레인을 그냥 지나간 장애물은 회피 보상이 없다. 연속 회피 가속은 팀의 부스터 게이지 규칙(core.js)을 따른다
-      else if(result==='hit'&&hit(state)){shake=.35;hitLunge=1;fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}
+      else if(result==='hit'&&hit(state)){shake=.35;hitLunge=1;characters.impact();fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}
       else if(result==='launch'){vs=padJump(vs,runSpeed);slideTime=0;jumpTime=vs.jumpTime;sfx('jump');shake=Math.max(shake,.1);toast('점프대! 공중 코인을 모아요');}
     }
     for(let i=items.length-1;i>=0;i--)if(items[i].g.position.z>(items[i].removeZ||REMOVE_Z)){releaseItem(items[i]);items.splice(i,1);}
     return state.gap<=0;
   }
 
+  function beginCatch(){
+    catchT=0;
+    characters.startCatch(supportHeight(player.g.position.x,PLAYER_Z,deckList()));
+  }
+
   let lastMode='intro',camBase=6.6;
   function render(state,time,dt){
     lastMode=state.mode;observeChoice(state);
     const mode=state.mode,running=mode==='running',intro=mode==='intro';const visualSpeed=running?speed(state):intro?7:0;const decksNow=deckList();
-    if(visualSpeed){roadMarks.position.z=(roadMarks.position.z+dt*visualSpeed)%5;for(const section of sections){section.position.z+=dt*visualSpeed;if(section.position.z>20)section.position.z-=220;}}
+    const springActive=springCampus?.ready()===true;
+    if((hybrid||springActive)&&legacyCampus.parent)legacyCampus.removeFromParent();
+    else if(!hybrid&&!springActive&&!legacyCampus.parent)scene.add(legacyCampus);
+    springCampus?.activate(springActive);
+    if(!hybrid&&!springActive&&visualSpeed){roadMarks.position.z=(roadMarks.position.z+dt*visualSpeed)%5;for(const section of sections){section.position.z+=dt*visualSpeed;if(section.position.z>20)section.position.z-=220;}}
     const gapNow=intro?16:state.gap,flow=visualSpeed,sr=running?clamp(speed(state)/baseSpeedOf(state.year),.6,1.6):1,closeness=clamp(1-gapNow/14,0,1),reach=clamp(1-gapNow/7,0,1);
-    // 붙잡힘 연출: game.js는 추격 거리 0이면 바로 엔딩 화면을 연다. 엔딩 화면 뒤 장면에서 교수님이 붙잡는 자세를 보여 준다.
     const catching=mode==='ended'&&state.gap<=0;
+    const playingCatch=mode==='catching';
+    let catchFinished=false;
     if(running||intro){const prevX=laneX;laneX=THREE.MathUtils.damp(laneX,laneToX(lane),LANE_DAMP,dt);player.g.position.x=laneX;
       // 위상은 속도로 적분해서 가속·감속 때 자세가 튀지 않는다. 좌우 이동 속도로 몸이 기울고, 동작(달리기·점프·낙하·슬라이딩)마다 자세가 달라진다.
       runPhase=advancePhase(runPhase,dt,running?speed(state):26);profPhase=advancePhase(profPhase,dt,(running?speed(state):26)*(1+closeness*.3));landT=Math.max(0,landT-dt/.18);
       const supNow=supportHeight(laneX,PLAYER_Z,decksNow),pstate=poseState({jumpTime:vs.jumpTime,jumpDur:vs.jumpDur,jumpPeak:vs.jumpPeak,fallV:vs.fallV,slideTime,y:vs.y,support:supNow});
-      applyPose(player,playerPose(pstate,runPhase,sr),leanFromVelocity(dt>0?(laneX-prevX)/dt:0),pstate==='run'?Math.sin(runPhase)*.035:0,landT>0?landingSquash(landT):null);
+      const lean=leanFromVelocity(dt>0?(laneX-prevX)/dt:0);
+      applyPose(player,playerPose(pstate,runPhase,sr),lean,pstate==='run'?Math.sin(runPhase)*.035:0,landT>0?landingSquash(landT):null);
       // 교수님: 거리가 가까울수록 빠르게 달리고 몸을 숙이며 손을 뻗는다. 충돌하면 덮치듯 다가오고(hitLunge), 가속하면 뒤로 처진다.
       hitLunge=Math.max(0,hitLunge-dt*1.6);applyPose(professor,chasePose(profPhase,closeness,reach,hitLunge),{roll:0,yaw:0},Math.sin(profPhase)*.03);
       professor.g.position.x=THREE.MathUtils.damp(professor.g.position.x,laneX-.8,3,dt);
       profZ=THREE.MathUtils.damp(profZ,4.7+Math.min(gapNow,24)/24*1.3-hitLunge*.8+(state.boost>0?.4:0),6,dt);professor.g.position.z=profZ;
       professor.g.position.y=supportHeight(professor.g.position.x,profZ,decksNow);   // 교수님도 경사로와 데크를 따라 달린다
+      characters.running(dt,{ratio:sr,closeness,lean,pose:pstate,vertical:vs,landed:landT>0});
       aura.material.opacity=closeness*closeness*.4*(.75+.25*Math.sin(time*.014));
       if(running&&vs.jumpTime===0&&vs.y-supNow<.05){if(pstate==='run')fx.runDust(laneX,supNow,PLAYER_Z,flow,sr,dt,fxState);if(pstate==='slide')fx.slideSparks(laneX,supNow,PLAYER_Z,flow,dt,fxState);}}
-    else if(catching){catchT+=dt;const k=clamp(catchT/.9,0,1);profPhase=advancePhase(profPhase,dt,18);
+    else if(playingCatch&&characters.catchFrame(dt)){
+      catchFinished=characters.catchDone();
+      aura.material.opacity=.28;
+    }
+    else if(playingCatch){catchT+=dt;catchFinished=catchT>=.9;const k=clamp(catchT/.9,0,1);profPhase=advancePhase(profPhase,dt,18);
       applyPose(professor,chasePose(profPhase,1,1,1),{roll:0,yaw:0},0);profZ=THREE.MathUtils.damp(profZ,4.15,9,dt);professor.g.position.z=profZ;professor.g.position.x=THREE.MathUtils.damp(professor.g.position.x,laneX,8,dt);
       applyPose(player,{armX:[1.4,1.4],armZ:[-.6,.6],legX:[.4,-.2],bob:0,pitch:-k*1.1,scaleX:1,scaleY:1},{roll:0,yaw:0},0);aura.material.opacity=.45;}
     fx.update(dt,{flow,ratio:sr,boost:running&&state.boost>0,player:player.g,show:running});
     const supportNow=supportHeight(player.g.position.x,PLAYER_Z,decksNow);
-    player.g.visible=!(state.invulnerable>0&&Math.floor(time/90)%2&&running);player.shadow.position.set(player.g.position.x,supportNow+.03,4);player.shadow.scale.setScalar(Math.max(.25,1-(player.g.position.y-supportNow)*.13));professor.shadow.position.set(professor.g.position.x,professor.g.position.y+.035,professor.g.position.z);
-    // 갈림길 진입 연출: 암전 해제와 시선 복귀. 배경은 팀의 계절 색(updateSeason)을 먼저 적용하고, 경로 안에서만 경로 색을 덧입힌다.
-    const bb=branch;bb.yaw=THREE.MathUtils.damp(bb.yaw,0,1.7,dt);bb.fade=Math.max(0,bb.fade-dt*2.4);fadeEl.style.opacity=bb.fade>0?bb.fade.toFixed(2):'0';const sw=cameraSwing(bb.yaw);
-    const onPath=bb.phase==='path'||bb.phase==='exit';if(onPath&&TINT[bb.envKind])tintTo=TINT[bb.envKind];tintK=THREE.MathUtils.damp(tintK,onPath?1:0,2.5,dt);
-    updateSeason(intro?1:state.year,dt);
-    if(tintK>.003){scene.background.lerp(tintBg.set(tintTo[0]),tintK);scene.fog.color.lerp(tintFog.set(tintTo[1]),tintK);renderer.setClearColor(scene.background);}
+    player.g.visible=!(state.invulnerable>0&&Math.floor(time/90)%2&&running);player.shadow.position.set(player.g.position.x,supportNow+.03,player.g.position.z);player.shadow.scale.setScalar(Math.max(.25,1-(player.g.position.y-supportNow)*.13));professor.shadow.position.set(professor.g.position.x,professor.g.position.y+.035,professor.g.position.z);
+    if(hybrid){
+      if(isSimple)updateFall(seasons[(previewSeason??clamp(intro?1:state.year,1,4))-1],1-Math.exp(-2.2*dt),dt);
+      else if(hybrid.avenueFor(intro?1:state.year))updateFall(seasons[0],1-Math.exp(-2.2*dt),dt);
+      else fallPoints.visible=false;
+    }
+    else if(springActive){
+      springCampus.update(dt*visualSpeed,false);
+      springCampus.atmosphere();
+      fallPoints.visible=false;
+    }else updateSeason(intro?1:state.year,dt);
     updateFlames(state,dt,running);
-    shake=Math.max(0,shake-dt);camera.position.x=THREE.MathUtils.damp(camera.position.x,laneX*.13+sw.posX,4,dt)+(shake>0?(Math.random()-.5)*shake*.8:0);camera.fov=THREE.MathUtils.damp(camera.fov,(state.boost>0&&running?67:59)+(running&&vs.y>3?3:0)+(catching?-9:0),3,dt);camera.position.y=THREE.MathUtils.damp(camera.position.y,camBase+.6*vs.y,4,dt);
-    camera.zoom=1+(running&&state.gap<6?Math.sin(time*.012)*(1-state.gap/6)*.014:0);   // 교수님이 가까우면 심장 박동처럼 살짝 맥동한다(확대 비율이라 조작을 방해하지 않는다)
-    camera.updateProjectionMatrix();camera.lookAt(laneX*.12+sw.lookX,-.6+.5*vs.y,-14);camera.rotateZ(sw.roll);   // 높이 올라가면 카메라도 따라간다. 시선을 약간 아래로 둬 플레이어와 교수님이 모두 화면에 들어온다
+    shake=Math.max(0,shake-dt);
+    if(!isSimple){
+      camera.position.x=THREE.MathUtils.damp(camera.position.x,laneX*.13,4,dt)+(shake>0?(Math.random()-.5)*shake*.8:0);camera.fov=THREE.MathUtils.damp(camera.fov,(state.boost>0&&running?67:59)+(running&&vs.y>3?3:0)+(catching||playingCatch?-9:0),3,dt);camera.position.y=THREE.MathUtils.damp(camera.position.y,camBase+.6*vs.y,4,dt);
+      camera.zoom=1+(running&&state.gap<6?Math.sin(time*.012)*(1-state.gap/6)*.014:0);
+      camera.updateProjectionMatrix();camera.lookAt(laneX*.12,-.6+.5*vs.y,-14);
+    }
+    hybrid?.render(dt*visualSpeed,null,intro?1:state.year,
+      campusQuery.get('debug')==='1'?[player.g.position,professor.g.position,...items.map(item=>item.g.position)]:[]);
     updateProps(time);renderer.render(scene,camera);if(debugTools)debugTools.frame(time);
+    return catchFinished;
   }
 
-  function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camBase=w/h<.8?7.9:6.6;camera.position.y=camBase;camera.position.z=w/h<.8?16:14.4;camera.updateProjectionMatrix();}addEventListener('resize',resize);resize();
+  function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camBase=staticCameraHeight(camera.aspect,composition?.lowCamera);camera.position.y=camBase;camera.position.z=w/h<.8?16:14.4;if(isSimple)camera.lookAt(0,-.6,-14);camera.updateProjectionMatrix();}addEventListener('resize',resize);resize();
   let touchStart = null;
   renderer.domElement.addEventListener('pointerdown', event => {
     touchStart = {x: event.clientX, y: event.clientY};
@@ -268,14 +307,16 @@ export function createRunner(container, {onAction, sfx, toast, banner = () => {}
 
   // 개발용 성능·히트박스 표시: URL에 ?debug=1이 있을 때만 debug.js를 불러온다.
   let debugTools=null;
-  if(new URLSearchParams(location.search).get('debug')==='1')import('./debug.js').then(m=>{debugTools=m.createDebugTools({renderer,scene,player,spawnItem,clearItems,forceFeature:name=>rowPlanner.force(name),hooks:{forkNow:()=>{branch.forkAt=0;},branch:()=>({phase:branch.phase,path:branch.path,envKind:branch.envKind,segs:items.filter(i=>i.type==='env').length,sign:items.some(i=>i.type==='fork'),choices:branch.choices,yaw:branch.yaw}),setLane:l=>{lane=l;}},getItems:()=>items,getStats:()=>({items:items.length,mode:lastMode,pool:itemPool.stats(),signTextures:signMaterials.size,signGeometries:signGeometries.size,props:propStats()})});}).catch(e=>console.warn('debug.js를 불러오지 못했습니다.',e));
+  if(new URLSearchParams(location.search).get('debug')==='1')import('./debug.js').then(m=>{debugTools=m.createDebugTools({renderer,scene,player,spawnItem,clearItems,forceFeature:name=>rowPlanner.force(name),hooks:{setLane:l=>{lane=l;}},getItems:()=>items,getStats:()=>({items:items.length,mode:lastMode,pool:itemPool.stats(),signTextures:signMaterials.size,signGeometries:signGeometries.size,props:propStats()})});}).catch(e=>console.warn('debug.js를 불러오지 못했습니다.',e));
 
   function snapshot() {
     return {
       lane, jumpTime, slideTime, y: vs.y,
+      characters: characters.snapshot(),
+      campus: hybrid?.snapshot() ?? springCampus?.snapshot() ?? {status:'legacy',active:false},
       items: items.map(item => ({type: item.type, kind: item.kind, lane: item.lane, x: item.g.position.x, z: item.g.position.z, done: item.done})),
     };
   }
 
-  return {reset, act, step, render, snapshot};
+  return {reset, act, step, render, snapshot, beginCatch, setStudent: characters.setStudent};
 }
