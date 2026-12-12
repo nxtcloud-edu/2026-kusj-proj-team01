@@ -199,6 +199,11 @@
 #pauseTitle { margin: .14em 0 0; font: italic bold clamp(37px, 7vh, 77px)/1.1 Georgia, serif; letter-spacing: .045em; }
 .pause-subtitle { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 6px 0 clamp(14px, 4vh, 38px); font-size: clamp(13px, 2vh, 23px); }
 .pause-subtitle::before, .pause-subtitle::after { content: ""; width: 12%; height: 1px; background: #f8d4e6b3; }
+.run-pause-card:has(#confirmHome) #pauseTitle {
+  font: 750 clamp(23px, 4vw, 38px)/1.35 system-ui;
+  letter-spacing: -.04em;
+  word-break: keep-all;
+}
 .pause-actions { width: min(100%, 500px); margin: auto; display: grid; gap: clamp(7px, 1.5vh, 14px); }
 .pause-button {
   min-height: clamp(34px, 7vh, 66px);
@@ -265,7 +270,7 @@
 }
 
 #modal:has(.run-event-card) {
-  justify-content: flex-end;
+  justify-content: center;
   padding: clamp(10px, 3vw, 65px);
   background: #50324e29;
   backdrop-filter: none;
@@ -376,6 +381,11 @@
 .run-event-option strong, .run-event-option small { display: block; }
 .run-event-option strong { font-size: clamp(14px, 1.28vw, 22px); }
 .run-event-option small { color: #65495f; font-size: clamp(11px, .95vw, 16px); margin-top: 1px; }
+/* A/B 선택지: 제목만 있으므로 버튼을 크게 만든다. 결과 카드의 "계속 달리기" 버튼에는 적용하지 않는다. */
+.run-event-options { position: relative; z-index: 1; gap: clamp(8px, 1.2vh, 14px); margin-top: 4px; }   /* 카드 모서리 꽃 장식(::after) 위에 버튼을 그린다 */
+.run-event-options .run-event-option { min-height: clamp(48px, 6.4vh, 64px); padding-block: 8px; }
+.run-event-options .run-event-option strong { font-size: clamp(15px, 1.38vw, 24px); line-height: 1.25; }
+.run-event-options .run-event-option kbd { min-width: 1.8em; min-height: 1.8em; display: inline-grid; place-items: center; font-size: clamp(11px, .95vw, 16px); }
 .run-event-card .run-event-foot {
   position: relative;
   z-index: 1;
@@ -406,6 +416,7 @@
   .run-event-story img { max-height: 70px; }
   .run-event-story figure { padding: 3px 3px 5px; }
   .run-event-option { min-height: 34px; padding-block: 3px; }
+  .run-event-options .run-event-option { min-height: 42px; padding-block: 5px; }
 }
 @media (max-width: 430px) {
   .run-event-label small { display: none; }

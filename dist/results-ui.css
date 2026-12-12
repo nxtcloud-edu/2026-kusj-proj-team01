@@ -188,6 +188,11 @@
 .result-button:hover { filter: brightness(1.055); border-color: #914469; }
 .result-primary { background: linear-gradient(#ad6b9c, #864874); border-color: #fff1f7; color: #fff7f3; }
 .result-screen button:focus-visible { outline: 3px solid #ab6b93; outline-offset: 3px; }
+/* 학년 결산 진행 버튼: 버튼 안 두 줄(문구 + Enter 안내)을 가운데 정렬한다. 같은 줄의 다른 버튼도 높이를 맞춘다. */
+.result-actions:has(#advanceReport) .result-button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; }
+#advanceReport { min-height: 54px; padding-block: .42em; gap: 3px; }
+.result-label { display: block; }
+.result-key { display: block; font-size: 11px; font-weight: 700; line-height: 1; letter-spacing: .02em; opacity: .78; }
 
 .ending-scene {
   display: grid;
@@ -317,6 +322,7 @@ button.album-card:hover { border-color: #8b466f; box-shadow: 0 3px 10px #774b748
   .result-header p { margin-top: 1px; }
   .result-actions { margin-top: 8px; }
   .result-button { min-height: 34px; padding-block: .3em; }
+  #advanceReport { min-height: 44px; padding-block: .25em; gap: 2px; }
   .year-report-grid > .result-polaroid { width: min(89%, 245px); }
   .year-report-grid { gap: 18px; }
   .year-report-content { gap: 4px; }

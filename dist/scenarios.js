@@ -4,7 +4,7 @@ const opt=(title,desc,outcomes,type)=>({title,desc,outcomes,type});
 export const PARTY_RATES=[.55,.2,.15,.1];
 const out=(title,text,delta)=>({title,text,delta});
 const study=(title,desc,gain=.35,spec=5)=>opt(title,desc,[out('노력은 배신하지 않았다!','좋은 성적을 받았습니다. 교수님이 눈여겨보기 시작합니다.',{gpa:gain,spec,fatigue:13,interest:9,gap:2}),out('아쉬운 결과','공부한 만큼 점수가 나오지 않았습니다.',{gpa:.08,spec:2,fatigue:15,interest:3}),out('밤샘의 역효과','집중력이 떨어져 실수가 늘었습니다. 쉬어갈 때도 필요합니다.',{gpa:-.12,fatigue:22,gap:-1})],'study');
-const rest=(title='일찍 귀가한다')=>opt(title,'피로를 풀고 교수님과 거리를 벌린다.',[out('충분한 재충전','푹 쉬고 몸이 가벼워졌습니다.',{fatigue:-23,interest:-5,gap:3.5})]);
+const rest=(title='일찍 귀가한다')=>opt(title,'피로 회복 · 추격 거리 증가 · 학점 -0.2 · 취업 스펙 -5',[out('충분한 재충전','푹 쉬고 몸이 가벼워졌습니다.',{fatigue:-23,interest:-5,gap:3.5,gpa:-.2,spec:-5})]);
 // 1~3학년 중 한 번 나오는 자체 공강 이벤트. 놀러 가면 술자리와 같은 확률(PARTY_RATES)로 결과가 갈린다.
 const SKIP_CLASS_INDEX=1;
 const skipClass=()=>({title:'친구의 자체 공강 제안',text:'“오늘 날씨 미쳤다. 수업 째고 바다 보러 가자!” 친구가 벌써 버스 시간을 찾아보고 있습니다.',choices:[opt('같이 놀러 간다','피로 크게 감소 · 지출 · 출석, 다툼, 교수님께 들킬 위험',[out('최고의 하루','바다를 보며 실컷 웃었습니다. 오랜만에 머리가 맑아졌습니다.',{fatigue:-18,money:-12,interest:-5,gap:2,gpa:-.05}),out('하필 오늘 출석 체크','돌아와 보니 출석 체크와 깜짝 퀴즈가 있었습니다.',{gpa:-.2,fatigue:-8,money:-12,interest:3}),out('친구와 말다툼','일정 문제로 다투고 돌아오는 내내 어색했습니다.',{fatigue:14,money:-10,gpa:-.05}),out('교수님께 딱 걸렸다','“어제 바다는 좋았나? 그 열정이면 연구도 잘하겠어.” 교수님의 관심이 커졌습니다.',{fatigue:-8,money:-10,interest:14,gap:-2,gpa:-.05})],'party'),opt('강의에 참석한다','학점 소폭 상승 · 교수님 관심 소폭 상승',[out('성실함이 빛났다','수업에서 시험 힌트를 얻었습니다.',{gpa:.12,spec:2,fatigue:6,interest:5}),out('친구가 서운해한다','수업은 들었지만 친구의 단톡 답장이 짧아졌습니다.',{gpa:.1,fatigue:10,interest:5})])]});

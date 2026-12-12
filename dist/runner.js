@@ -9,7 +9,7 @@ import {speed, hit, collect, dodge, clamp, HIT_GAP} from './core.js';
 import {getScenario} from './scenarios.js';
 // 러닝 규칙(판정·줄 생성·수직 이동)은 runner-rules.js, 장애물 정의는 obstacles.js, 모델은 props.js,
 // 자세는 anim.js, 효과는 fx.js, 선택 연동 아이템은 items.js에 있다. 이 파일은 3D 장면과 연결을 맡는다.
-import {LANE_WIDTH,LANE_DAMP,REMOVE_Z,SPAWN_Z,ITEM_HEIGHT,PLAYER_Z,DECK,SLIDE_DURATION,JUMP_HEIGHT,HIT_WINDOW_FRONT,HIT_WINDOW_BACK,laneToX,moveLane,spawnInterval,spawnProgress,sweepItem,createRowPlanner,AIR_COIN_BONUS,newVertical,advanceVertical,canJump,startJump,padJump,supportHeight,canEnterLane,moverX,wheelDelta} from './runner-rules.js';
+import {LANE_WIDTH,LANE_DAMP,REMOVE_Z,SPAWN_Z,ITEM_HEIGHT,PLAYER_Z,DECK,SLIDE_DURATION,JUMP_HEIGHT,HIT_WINDOW_FRONT,HIT_WINDOW_BACK,laneToX,moveLane,spawnInterval,spawnProgress,rowSpacing,sweepItem,createRowPlanner,AIR_COIN_BONUS,newVertical,advanceVertical,canJump,startJump,padJump,supportHeight,canEnterLane,moverX,wheelDelta} from './runner-rules.js';
 import {createObjectPool,createResourceCache} from './pool.js';
 import {buildProp,updateProps,propStats} from './props.js';
 import {LEGACY_KIND} from './obstacles.js';
@@ -27,6 +27,7 @@ export const runnerKeyActions = {
 const MOVER_CHANCE = [0, 0, .25, .35]; // 학년별 좌우로 움직이는 장애물이 나올 확률
 const DIVE_SPEED = 22;                 // 공중에서 아래 키: 급강하 속도(m/s)
 const DECK_BOOST_SECONDS = 2.2;        // 고가 데크 완주 보상 가속
+const START_CLEAR_SECONDS = 3;         // 시작 후 이 시간 동안은 장애물·코인이 플레이어에게 닿지 않는다
 
 export function createRunner(container, {onAction, sfx, toast}) {
   let lane = 0, laneX = 0, jumpTime = 0, slideTime = 0;
@@ -102,9 +103,9 @@ export function createRunner(container, {onAction, sfx, toast}) {
    scene.add(g);return {g,hips,arms,legs,shadow};}
   const player=character(),professor=character(true);player.g.position.set(0,0,4);professor.g.position.set(-.9,0,7.2);
   const characters=createCharacterVisuals(player,professor);
-  // 자세 계산은 anim.js, 파티클·속도선·잔상은 fx.js. 교수님 뒤에는 가까워질수록 붉어지는 후광을 둔다.
+  // 자세 계산은 anim.js, 파티클·속도선·잔상은 fx.js.
   const fx=createFx(scene),fxState={};
-  const aura=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.8),new THREE.MeshBasicMaterial({color:0xff3b3b,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));aura.position.set(0,1.5,-.35);professor.g.add(aura);
+  let pursuit = 0;
   let runPhase=0,profPhase=0,landT=0,hitLunge=0,profZ=6,catchT=0;
   const baseSpeedOf=year=>speed({year,fatigue:0,slow:0,boost:0});
 
@@ -181,8 +182,18 @@ export function createRunner(container, {onAction, sfx, toast}) {
   }
 
   // 재시작: 아이템·줄 생성기·수직 상태·연출·갈림길·선택 아이템을 모두 처음 상태로 되돌린다.
-  function reset(){springCampus?.reset();hybrid?.reset();characters.reset();player.g.position.z=PLAYER_Z;professor.g.position.set(-.9,0,6);clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;spawnTime=.3;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;itemTracker.reset();shownItem=null;choiceObserver.reset();
-    for(let i=0;i<6;i++)spawnItem('coin',0,-12-i*4);spawnItem('barrier',0,-52,'fence');spawnItem('coin',-1,-53);spawnItem('coin',-1,-57);}
+  function reset(){springCampus?.reset();hybrid?.reset();characters.reset();player.g.position.z=PLAYER_Z;professor.g.position.set(-.9,0,6);clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;pursuit=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;itemTracker.reset();shownItem=null;choiceObserver.reset();prefillRows();}
+
+  // 시작 화면에 미리 깔아 두는 줄. 고정 배치 대신 평소와 같은 줄 생성기로 무작위 줄을 만든다.
+  // 첫 줄은 1학년 기본 속도로 START_CLEAR_SECONDS초 뒤에 플레이어에 닿는 위치부터, 생성 위치(SPAWN_Z)까지 평소 줄 간격으로 놓는다.
+  function prefillRows(){
+    const start={year:1,elapsed:0,mode:'running'},spacing=rowSpacing(1);
+    let z=PLAYER_Z-START_CLEAR_SECONDS*baseSpeedOf(1);
+    for(;z>=SPAWN_Z;z-=spacing){const from=items.length;spawnRow(start);for(let i=from;i<items.length;i++)items[i].g.position.z+=z-SPAWN_Z;}
+    // 마지막으로 깐 줄과 다음에 생성될 줄 사이도 같은 간격이 되도록 스폰 타이머를 맞춘다(타이머 단위는 기본 속도 기준 초).
+    // 루프가 끝난 z는 다음 줄이 놓일 자리다. 그 자리가 SPAWN_Z까지 오는 데 걸리는 시간.
+    spawnTime=(SPAWN_Z-z)/baseSpeedOf(1);
+  }
 
   // 레인 이동은 높은 지면(데크 옆면)으로는 막히고, 점프·슬라이딩은 지면에 붙어 있을 때만 가능하다.
   // 공중에서 아래 키를 누르면 바로 급강하한다(기존 팀 기능). 낙하는 advanceVertical의 중력 낙하로 이어져 데크 위에서도 정상 착지한다.
@@ -242,6 +253,16 @@ export function createRunner(container, {onAction, sfx, toast}) {
     const gapNow=intro?16:state.gap,flow=visualSpeed,sr=running?clamp(speed(state)/baseSpeedOf(state.year),.6,1.6):1,closeness=clamp(1-gapNow/14,0,1),reach=clamp(1-gapNow/7,0,1);
     const catching=mode==='ended'&&state.gap<=0;
     const playingCatch=mode==='catching';
+    // 거리가 갑자기 변해도 화면 아래쪽을 통해 서서히 진입하고 이탈한다.
+    if (running || intro) {
+      const target = 1 - THREE.MathUtils.smoothstep(gapNow, 4.6, 5.6);
+      pursuit = THREE.MathUtils.damp(pursuit, target, 5, dt);
+    } else if (playingCatch) pursuit = 1;
+    const showProfessor = pursuit > .005;
+    characters.setPursuit(pursuit);
+    professor.shadow.material.opacity = .23 * pursuit;
+    professor.g.visible = showProfessor;
+    professor.shadow.visible = showProfessor;
     let catchFinished=false;
     if(running||intro){const prevX=laneX;laneX=THREE.MathUtils.damp(laneX,laneToX(lane),LANE_DAMP,dt);player.g.position.x=laneX;
       // 위상은 속도로 적분해서 가속·감속 때 자세가 튀지 않는다. 좌우 이동 속도로 몸이 기울고, 동작(달리기·점프·낙하·슬라이딩)마다 자세가 달라진다.
@@ -252,18 +273,20 @@ export function createRunner(container, {onAction, sfx, toast}) {
       // 교수님: 거리가 가까울수록 빠르게 달리고 몸을 숙이며 손을 뻗는다. 충돌하면 덮치듯 다가오고(hitLunge), 가속하면 뒤로 처진다.
       hitLunge=Math.max(0,hitLunge-dt*1.6);applyPose(professor,chasePose(profPhase,closeness,reach,hitLunge),{roll:0,yaw:0},Math.sin(profPhase)*.03);
       professor.g.position.x=THREE.MathUtils.damp(professor.g.position.x,laneX-.8,3,dt);
-      profZ=THREE.MathUtils.damp(profZ,4.7+Math.min(gapNow,24)/24*1.3-hitLunge*.8+(state.boost>0?.4:0),6,dt);professor.g.position.z=profZ;
+      const chaseDepth = PLAYER_Z + .35 + Math.min(gapNow, 5) * .75 + (1 - pursuit) * 3.2;
+      profZ = THREE.MathUtils.damp(profZ, chaseDepth - hitLunge * .25, 6, dt);
+      professor.g.position.z = profZ;
       professor.g.position.y=supportHeight(professor.g.position.x,profZ,decksNow);   // 교수님도 경사로와 데크를 따라 달린다
       characters.running(dt,{ratio:sr,closeness,lean,pose:pstate,vertical:vs,landed:landT>0});
-      aura.material.opacity=closeness*closeness*.4*(.75+.25*Math.sin(time*.014));
+
       if(running&&vs.jumpTime===0&&vs.y-supNow<.05){if(pstate==='run')fx.runDust(laneX,supNow,PLAYER_Z,flow,sr,dt,fxState);if(pstate==='slide')fx.slideSparks(laneX,supNow,PLAYER_Z,flow,dt,fxState);}}
     else if(playingCatch&&characters.catchFrame(dt)){
       catchFinished=characters.catchDone();
-      aura.material.opacity=.28;
+
     }
     else if(playingCatch){catchT+=dt;catchFinished=catchT>=.9;const k=clamp(catchT/.9,0,1);profPhase=advancePhase(profPhase,dt,18);
       applyPose(professor,chasePose(profPhase,1,1,1),{roll:0,yaw:0},0);profZ=THREE.MathUtils.damp(profZ,4.15,9,dt);professor.g.position.z=profZ;professor.g.position.x=THREE.MathUtils.damp(professor.g.position.x,laneX,8,dt);
-      applyPose(player,{armX:[1.4,1.4],armZ:[-.6,.6],legX:[.4,-.2],bob:0,pitch:-k*1.1,scaleX:1,scaleY:1},{roll:0,yaw:0},0);aura.material.opacity=.45;}
+      applyPose(player,{armX:[1.4,1.4],armZ:[-.6,.6],legX:[.4,-.2],bob:0,pitch:-k*1.1,scaleX:1,scaleY:1},{roll:0,yaw:0},0);}
     fx.update(dt,{flow,ratio:sr,boost:running&&state.boost>0,player:player.g,show:running});
     const supportNow=supportHeight(player.g.position.x,PLAYER_Z,decksNow);
     player.g.visible=!(state.invulnerable>0&&Math.floor(time/90)%2&&running);player.shadow.position.set(player.g.position.x,supportNow+.03,player.g.position.z);player.shadow.scale.setScalar(Math.max(.25,1-(player.g.position.y-supportNow)*.13));professor.shadow.position.set(professor.g.position.x,professor.g.position.y+.035,professor.g.position.z);

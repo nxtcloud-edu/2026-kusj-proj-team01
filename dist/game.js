@@ -1,3 +1,4 @@
+import {showPrologue} from './prologue.js';
 import {newGame, tick, apply, ending, useBoost, YEAR_NAMES} from './core.js';
 import {getScenario, resolve} from './scenarios.js';
 import {createRunner, runnerKeyActions} from './runner.js';
@@ -28,7 +29,16 @@ const runner = createRunner(document.getElementById('scene'), {
 });
 const front = createFrontScreens(document.getElementById('frontScreens'), {
   select: showCharacters,
-  start: selected => { student = selected; runner.setStudent(student); start(); },
+  start: selected => {
+    student = selected;
+    runner.setStudent(student);
+    state.mode = 'prologue';
+    showPrologue(student, start);
+  },
+  story: selected => {
+    state.mode = 'prologue';
+    showPrologue(selected, showIntro, true);
+  },
   home: showIntro,
   help: showHelp,
   toggleSound: ui.toggleSound,
@@ -85,7 +95,7 @@ function closeHelp() {
 function pause() {
   if (state.mode === 'running') {
     state.mode = 'paused';
-    ui.showPause(resume, start, showHelp);
+    ui.showPause(resume, start, showHelp, showIntro);
   } else if (state.mode === 'paused') resume();
 }
 
@@ -94,8 +104,19 @@ function resume() {
   ui.clearModal();
 }
 
+// 선택지 순서를 매번 섞어 A/B 위치가 고정되지 않게 한다. 선택 판정은 고른 선택지 객체로 하므로 순서와 무관하다.
+function shuffled(list) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 function showChoice() {
-  event = getScenario(state);
+  const scenario = getScenario(state);
+  event = {...scenario, choices: shuffled(scenario.choices)};
   eventLimit = 8 - state.year;
   eventRemaining = eventLimit;
   state.mode = 'choice';
@@ -110,7 +131,7 @@ function choose(index, timeout = false) {
   const changes = apply(state, result.delta);
   state.history.push(`${state.year}학년 · ${choice.title} → ${result.title}`);
   state.eventIndex++;
-  showResult(result.title, result.text, changes, timeout ? '시간 초과 · B 선택' : '선택의 결과');
+  showResult(result.title, result.text, changes, timeout ? `시간 초과 · ${String.fromCharCode(65 + index)} 자동 선택` : '선택의 결과');
 }
 
 function showResult(title, text, changes, eyebrow) {
@@ -259,7 +280,8 @@ function renderFrame(time) {
       break;
     case 'choice':
       eventRemaining -= dt;
-      if (eventRemaining <= 0) choose(1, true);
+      // 시간 안에 고르지 않으면 선택지 중 하나를 무작위로 고른다.
+      if (eventRemaining <= 0) choose(Math.floor(Math.random() * event.choices.length), true);
       else ui.updateChoiceTimer(eventRemaining, eventLimit);
       break;
     case 'yearNotice':
@@ -287,7 +309,18 @@ function renderFrame(time) {
 }
 
 document.addEventListener('keydown', event => {
+  if (state.mode === 'prologue') return;
   if (results.visible()) {
+    if (event.code === 'Enter' || event.code === 'NumpadEnter') {
+      if (event.repeat) event.preventDefault();
+      else if (!(event.target instanceof HTMLButtonElement)) {
+        const advance = document.getElementById('advanceReport');
+        if (advance) {
+          event.preventDefault();
+          advance.click();
+        }
+      }
+    }
     if (event.code === 'Escape' && state.mode !== 'yearReport') results.back();
     return;
   }
@@ -313,6 +346,10 @@ document.addEventListener('keydown', event => {
   }
   if (key === 'Space' || key === 'Enter') {
     if (state.mode === 'result') { ui.continueResult(); return; }
+  }
+  if (key === 'Escape' && state.mode === 'paused' && document.getElementById('stayPaused')) {
+    document.getElementById('stayPaused').click();
+    return;
   }
   if (key === 'KeyP' || key === 'Escape') { pause(); return; }
   const input = runnerKeyActions[key];

@@ -29,10 +29,13 @@ function button(id, label, primary = false) {
 
 function statsList(stats, opening) {
   return `<dl class="report-stats">${statFields.map(([key, label, max, icon]) => {
-    const value = stats[key];
+    // 피로도는 정수로 표시한다. 변화량도 반올림한 값끼리 빼서 표시된 두 숫자와 맞춘다.
+    const shown = n => key === 'fatigue' ? Math.round(n) : n;
+    const value = shown(stats[key]);
     const units = key === 'money' ? '만원' : ['fatigue', 'interest'].includes(key) ? '%' : '';
-    const current = key === 'gpa' ? value.toFixed(2) + ' / 4.50' : decimal.format(value) + units;
-    const change = opening ? value - opening[key] : 0;
+    const current = key === 'gpa' ? value.toFixed(2) + ' / 4.50' :
+      key === 'money' ? value.toFixed(1) + units : decimal.format(value) + units;
+    const change = opening ? value - shown(opening[key]) : 0;
     const favorable = Math.sign(change) * (key === 'fatigue' || key === 'interest' ? -1 : 1);
     return `<div>
       <dt><span aria-hidden="true">${icon}</span> ${label}</dt><dd>${current}</dd>
@@ -101,7 +104,7 @@ export function createResultsScreens(root, {home, retry}) {
         </div>
         <footer class="result-actions">
           ${failed ? button('yearRetry', '다시 플레이') + button('yearHome', '메인 화면') : ''}
-          ${button('advanceReport', status === 'advance' ? '다음 학년으로 ›' : '엔딩 보기 ›', true)}
+          ${button('advanceReport', `<span class="result-label">${status === 'advance' ? '다음 학년으로 ›' : '엔딩 보기 ›'}</span><small class="result-key" aria-hidden="true">(Enter)</small>`, true)}
         </footer>
       </article>`, failed ? {advanceReport: next, yearRetry: retry, yearHome: home} : {advanceReport: next});
   }
