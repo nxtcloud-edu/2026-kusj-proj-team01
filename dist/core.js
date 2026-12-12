@@ -1,8 +1,10 @@
+import {pickYear1Plan, hasRegistration} from './scenarios.js';
 export const YEAR_NAMES=['낭만의 새내기','전공의 무게','스펙 전쟁','졸업까지 살아남아라'];
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3)};}
-// 학년별 선택 이벤트 시각(초). 자체 공강 이벤트가 있는 학년(skipClassYear, 1~3 중 하나)은 4번.
-export function eventTimes(s){return s.year===s.skipClassYear?[5,10.5,16,21.5]:[6,13.5,20.5];}
+export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3),year1Plan:pickYear1Plan(),registrationRoll:Math.random()};}
+// 학년별 선택 이벤트 시각(초). 1학년은 4번, 2~4학년은 3번이다. 자체 공강 이벤트가 있는 학년(skipClassYear, 1~3 중 하나)과
+// 수강신청 전날 이벤트가 뽑힌 2학년(scenarios.js hasRegistration)은 1번씩 더 많다.
+export function eventTimes(s){const n=(s.year===1?4:3)+(s.year===s.skipClassYear?1:0)+(hasRegistration(s)?1:0);return n===3?[6,13.5,20.5]:n===4?[5,10.5,16,21.5]:n===5?[4,8.5,13,17.5,22]:[3.5,7.5,11.5,15.5,19.5,23.5];}
 export const HIT_GAP=2.2;
 export const BOOST_CHARGE_SECONDS=14,BOOST_DURATION=2.6,BOOST_FATIGUE=5;
 export function speed(s){return (24+s.year*3)*(s.fatigue>72?.87:1)*(s.slow>0?.60:1)*(s.boost>0?1.28:1);}

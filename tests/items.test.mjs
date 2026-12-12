@@ -18,8 +18,8 @@ const FLAG_SETS = [{}, { research: true }, { intern: true }];
 const perSet = [];
 for (const flags of FLAG_SETS) {
   let count = 0;
-  for (let year = 1; year <= 4; year++) for (let eventIndex = 0; eventIndex < 3; eventIndex++) {
-    const ev = getScenario({ ...newGame(), skipClassYear: 0, year, eventIndex, flags });   // 수업 결석 이벤트는 아래에서 따로 확인
+  for (let year = 1; year <= 4; year++) for (let eventIndex = 0; eventIndex < eventTimes({ year, skipClassYear: 0 }).length; eventIndex++) {
+    const ev = getScenario({ ...newGame(), skipClassYear: 0, registrationRoll: 1, year1Plan: ['freshman', 'exam', 'meeting', 'vacation'], year, eventIndex, flags });   // 1학년 무작위 구성은 고정해 비교   // 수업 결석 이벤트는 아래에서 따로 확인
     assert.equal(ev.choices.length, 2, `${year}학년 ${eventIndex}번째 선택지 수`);
     for (const c of ev.choices) { allChoices.push({ year, eventIndex, title: c.title, type: c.type, choice: c }); count++; }
   }
@@ -27,7 +27,7 @@ for (const flags of FLAG_SETS) {
 }
 
 check('실제 선택지 전체가 정해진 아이템으로 매핑된다 (술→술병, 공부→전공책, 휴식→베개, 아르바이트→지폐, 프로젝트·인턴→트로피, 연구→노트북, 나머지→코인)', () => {
-  assert.deepEqual(perSet, [24, 24, 24], '상태마다 선택지는 정확히 24개(4학년 × 3이벤트 × 2)');
+  assert.deepEqual(perSet, [26, 26, 26], '상태마다 선택지는 정확히 26개((4 + 3 × 3)이벤트 × 2)');
   const expect = {
     '동기들과 어울린다': 'bottle', '일찍 귀가한다': 'pillow', '도서관에서 공부한다': 'book', '잠을 충분히 잔다': 'pillow', '아르바이트를 한다': 'cash',
     '전공 시험에 집중한다': 'book', '밤을 새워 완성한다': 'trophy', '자격증 시험에 도전한다': 'book', '이번 방학은 재충전한다': 'pillow',
@@ -83,7 +83,7 @@ check('수집과 중복 방지: 아이템은 코인과 같은 type이라 한 번
     const outs = []; for (let z = -2; z < 10; z += .3) outs.push(R.sweepItem(it, z, z + .3, motionY).outcome);
     assert.equal(outs.filter(o => o === 'collect').length, 1, JSON.stringify(extra));
   }
-  const a = newGame(), b = newGame(); b.skipClassYear = a.skipClassYear; collect(a); collect(b);   // skipClassYear는 무작위라 맞춘 뒤 비교
+  const a = newGame(), b = newGame(); b.skipClassYear = a.skipClassYear; b.year1Plan = a.year1Plan; b.registrationRoll = a.registrationRoll; collect(a); collect(b);   // 무작위로 정해지는 값은 맞춘 뒤 비교
   assert.deepEqual(a, b, '아이템이어도 core.collect의 보상은 같다(코인 보상 유지)');
 });
 
@@ -135,7 +135,7 @@ function playChoice(s, obs, index) {
 }
 check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 선택·시간 초과 B·수업 결석 이벤트·강제 알바 기록·재시작)', () => {
   for (const skipClassYear of [1, 2, 3]) for (const pick of [0, 1]) {
-    const s = newGame(), obs = I.createChoiceObserver(getScenario), t = I.createItemTracker(); s.skipClassYear = skipClassYear; s.mode = 'running';
+    const s = newGame(), obs = I.createChoiceObserver(getScenario), t = I.createItemTracker(); s.skipClassYear = skipClassYear; s.registrationRoll = 1; s.mode = 'running';
     let n = 0, skipSeen = false;
     for (let year = 1; year <= 4; year++) {
       s.year = year; s.eventIndex = 0;
@@ -147,7 +147,7 @@ check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 �
         s.history.push(`${s.year}학년 · 생활비 부족 → 강제 알바`);   // 결과 화면 뒤 다른 기록이 붙어도 다음 선택 감지에 영향이 없다
       }
     }
-    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 13, '선택 13회(결석 학년 4회)');
+    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 14, '선택 14회(1학년 4회 + 결석 이벤트 1회)');
   }
   const s = newGame(), obs = I.createChoiceObserver(getScenario); s.mode = 'choice'; obs.observe(s); obs.reset(); s.mode = 'running';
   assert.equal(obs.observe(s), null, '선택 중 재시작하면 이전 선택을 알리지 않는다');
