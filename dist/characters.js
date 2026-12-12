@@ -288,7 +288,8 @@ export function createCharacterVisuals(player, professor) {
       }
       professor.g.rotation.set(-closeness * .12, 0, 0);
       run += dt * ratio;
-      chase += dt * ratio * (1 + closeness * .28);
+      // 학생의 감속과 부스터는 교수님의 보폭에 적용하지 않는다.
+      chase += dt * (1 + closeness * .28);
       hit = Math.max(0, hit - dt);
       const jumpDuration = duration(student, 'jump');
       if (vertical.jumpTime > 0) previousJump = jumpDuration * clamp(1 - vertical.jumpTime / vertical.jumpDur);

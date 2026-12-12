@@ -283,6 +283,18 @@ button.album-card:hover { border-color: #8b466f; box-shadow: 0 3px 10px #774b748
 [data-place="1"] .hall-avatar { width: clamp(48px, 9vw, 150px); }
 .hall-podium strong { color: #ffe2a0; font-size: 1.15em; }
 .hall-podium small { overflow-wrap: anywhere; }
+.result-paper.score-entry { width: min(100%, 510px); }
+.score-entry form { display: grid; gap: .65em; margin: 1em auto 0; max-width: 360px; text-align: left; color: #432e50; }
+.score-entry label { font-weight: 800; }
+.score-entry label small { float: right; }
+.score-entry input { width: 100%; border: 1px solid #ac91b0; border-radius: 12px; padding: .8em; font: inherit; font-size: 16px; color: #432e50; background: white; }
+.score-entry input:focus { outline: 3px solid #a375ab66; }
+.score-entry [role=alert] { color: #982344; font-size: .85em; }
+.entry-score { text-align: center; color: #673f78; }
+.entry-score b { font-size: 1.6em; margin-left: .4em; }
+.hall-podium b, .hall-own span { overflow-wrap: anywhere; max-width: 100%; }
+.hall-own { margin-top: .7em; display: flex; flex-wrap: wrap; gap: .4em 1em; justify-content: center; border: 1px solid #ffdfae; border-radius: 12px; padding: .7em; background: #39244e; color: #fff6fa; }
+.hall-own b, .hall-own strong { color: #ffe2a0; }
 .hall-table-wrap { overflow-x: auto; max-width: 100%; border-radius: 12px; background: #f6e8f2; }
 .hall-table { width: 100%; border-collapse: collapse; color: #432e50; text-align: left; font-variant-numeric: tabular-nums; }
 .hall-table th, .hall-table td { padding: .41em .65em; overflow-wrap: anywhere; }

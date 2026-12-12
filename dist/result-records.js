@@ -1,4 +1,7 @@
+import {finalScore} from './core.js';
 import {endingIds} from './tiers.js';
+
+const SCORE_VERSION = 4;
 
 export const statFields = [
   ['gpa', '학점', 4.5, '◈'],
@@ -23,15 +26,48 @@ export function readResults() {
   const scores = Array.isArray(stored?.scores) ? stored.scores.filter(entry =>
     Number.isFinite(entry?.score) && Number.isInteger(entry?.run) && Number.isInteger(entry?.year) &&
     entry.year >= 1 && entry.year <= 4 && endingIds.includes(entry.ending)) : [];
-  return {best: number(stored?.best), runs: number(stored?.runs), endings: [...new Set(endings)], scores};
+  // 이전 기록은 원점수를 보존하면서 새 기준으로 한 번만 환산한다.
+  // 상세 기록에 없는 옛 최고점만 유지하고, 이전 보너스가 포함된 최고점은 다시 계산한다.
+  const oldBest = number(stored?.best);
+  let best = scores.some(entry => entry.score === oldBest) ? 0 : oldBest;
+  for (const entry of scores) {
+    if (entry.scoreVersion !== SCORE_VERSION) {
+      if (!Number.isFinite(entry.baseScore)) {
+        const oldBonus = entry.scoreVersion === 3
+          ? (entry.ending === 'big' ? 10000 : entry.ending === 'job' ? 5000 : 0)
+          : (entry.scoreVersion === 2 && entry.ending === 'big' ? 100000 : 0);
+        entry.baseScore = Math.max(0, entry.score - oldBonus);
+      }
+      entry.score = finalScore(entry.baseScore, entry.ending);
+      entry.scoreVersion = SCORE_VERSION;
+    }
+    best = Math.max(best, entry.score);
+  }
+  return {best, runs: number(stored?.runs), endings: [...new Set(endings)], scores};
 }
 
-export function saveResult(records, {score, year, result, student, graduated}) {
-  const run = ++records.runs;
-  records.scores.push({run, score, year, ending: result.id, student, graduated});
-  records.best = Math.max(records.best, score);
-  if (!records.endings.includes(result.id)) records.endings.push(result.id);
-  try { localStorage.setItem('campus-run-v1', JSON.stringify(records)); } catch {}
+export function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.normalize('NFC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/gu, '').trim();
+  return name.length <= 12 ? name : '';
+}
+
+export function saveResult(records, {score, baseScore, year, result, student, graduated}, value) {
+  const nickname = cleanName(value);
+  if (!nickname) return false;
+  const run = records.runs + 1;
+  const entry = {run, nickname, score, baseScore, scoreVersion: SCORE_VERSION, year, ending: result.id, student, graduated};
+  const next = {runs: run, best: Math.max(records.best, score),
+    scores: [...records.scores, entry], endings: [...new Set([...records.endings, result.id])]};
+  try { localStorage.setItem('campus-run-v1', JSON.stringify(next)); } catch { return false; }
+  Object.assign(records, next);
+  return true;
+}
+
+export function leaderboard(records) {
+  const rows = rankedResults(records);
+  const index = rows.findIndex(row => row.run > 0 && row.run === records.runs);
+  return {top: rows.slice(0, 5), latest: rows[index], rank: index + 1};
 }
 
 export function rankedResults(records) {

@@ -4,7 +4,7 @@ const TIERS = {
   phd: {title: '박사과정 입학', line: '교수님의 연구실이 당신을 기다립니다.', image: 'result_image/phd.png'},
   master: {title: '석사과정 입학', line: '"딱 2년만 같이 해보자."', image: 'result_image/master.png'},
   prepare: {title: '취업 준비생', line: '졸업은 했다. 이제 진짜 시작이다.', image: 'result_image/prepare.png'},
-  delay: {title: '졸업 유예', line: '학점이 조금 모자랐다. 한 학기만 더!', image: 'result_image/delay.png'},
+  delay: {title: '졸업 유예', line: '완주 성공! 졸업은 한 학기 뒤에.', image: 'result_image/delay.png'},
   job: {title: '중소기업 합격', line: '첫 출근, 나의 사회생활이 시작됩니다.', image: 'result_image/small.png'},
   big: {title: '대기업 합격', line: '교수님도 박수 치며 배웅해 주셨습니다.', image: 'result_image/big.png'},
 };

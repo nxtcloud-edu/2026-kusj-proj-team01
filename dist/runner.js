@@ -266,7 +266,7 @@ export function createRunner(container, {onAction, sfx, toast}) {
     let catchFinished=false;
     if(running||intro){const prevX=laneX;laneX=THREE.MathUtils.damp(laneX,laneToX(lane),LANE_DAMP,dt);player.g.position.x=laneX;
       // 위상은 속도로 적분해서 가속·감속 때 자세가 튀지 않는다. 좌우 이동 속도로 몸이 기울고, 동작(달리기·점프·낙하·슬라이딩)마다 자세가 달라진다.
-      runPhase=advancePhase(runPhase,dt,running?speed(state):26);profPhase=advancePhase(profPhase,dt,(running?speed(state):26)*(1+closeness*.3));landT=Math.max(0,landT-dt/.18);
+      runPhase=advancePhase(runPhase,dt,running?speed(state):26);profPhase=advancePhase(profPhase,dt,(running?baseSpeedOf(state.year):26)*(1+closeness*.3));landT=Math.max(0,landT-dt/.18);
       const supNow=supportHeight(laneX,PLAYER_Z,decksNow),pstate=poseState({jumpTime:vs.jumpTime,jumpDur:vs.jumpDur,jumpPeak:vs.jumpPeak,fallV:vs.fallV,slideTime,y:vs.y,support:supNow});
       const lean=leanFromVelocity(dt>0?(laneX-prevX)/dt:0);
       applyPose(player,playerPose(pstate,runPhase,sr),lean,pstate==='run'?Math.sin(runPhase)*.035:0,landT>0?landingSquash(landT):null);
