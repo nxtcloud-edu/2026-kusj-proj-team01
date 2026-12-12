@@ -35,7 +35,7 @@ export const newBranch = () => ({ phase: 'idle', path: 'road', forkAt: FORK.firs
 export const canSpawnSign = (b, elapsed, clear = true) => b.phase === 'idle' && b.count < FORK.maxForks && clear && elapsed >= b.forkAt && elapsed - b.lastDeckAt >= FORK.minDeckGap;
 
 // 표지가 나와 결정선에 닿을 때까지(+여유) 선택 이벤트와 학년 전환(26)이 없어야 한다.
-// 이벤트 시각은 고정값이 아니라 core.js의 eventTimes(state)를 따른다(수업 결석 학년은 이벤트가 4번).
+// 이벤트 시각은 고정값이 아니라 core.js의 eventTimes(state)를 따른다(1학년은 4번, 수업 결석 학년은 1번 더).
 // times를 생략하면 기본 학년(이벤트 3번) 시각을 쓴다. 게임에서는 항상 현재 state의 시각을 넘긴다.
 export const YEAR_END = 26;
 export const approachSeconds = runSpeed => (FORK.decisionZ - SPAWN_Z) / runSpeed + FORK.approachMargin;

@@ -69,6 +69,7 @@ function showCharacters() {
 
 function start() {
   state = newGame();
+  state.student = student;   // 선택한 캐릭터('boy'/'girl'). 시나리오 문구가 성별에 따라 달라진다(scenarios.js 과팅 제안).
   state.mode = 'running';
   yearOpening = snapshotStats(state);
   completedYears = [];
