@@ -1,0 +1,84 @@
+.prologue {
+  --row: 0%;
+  width: min(1140px, 95vw);
+  max-width: none;
+  max-height: 96dvh;
+  margin: auto;
+  padding: clamp(12px, 2vw, 28px);
+  border: 4px double #efc8d9;
+  border-radius: 22px;
+  background: linear-gradient(125deg, #31213e, #563755);
+  color: #fff6ef;
+  box-shadow: 0 18px 60px #1f102e88;
+}
+.prologue::backdrop { background: #241532be; backdrop-filter: blur(9px); }
+.prologue[data-student="girl"] { --row: 100%; }
+.prologue header, .prologue footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.prologue header { font: bold clamp(13px, 2vw, 21px) Georgia, serif; }
+.prologue header span { color: #ecc6d7; font-size: .68em; letter-spacing: .14em; }
+.prologue button {
+  flex: none;
+  margin-left: auto;
+  border: 1px solid #f3c4da;
+  border-radius: 30px;
+  padding: 10px 17px;
+  color: #fff;
+  font: bold 15px system-ui;
+  background: #83476b;
+  cursor: pointer;
+}
+.prologue button:hover, .prologue button:focus-visible { background: #a85179; }
+.prologue .story-skip { font-size: 13px; background: transparent; }
+.story-panels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 18px 0;
+  cursor: pointer;
+}
+.story-art {
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: #21152e;
+  overflow: hidden;
+  position: relative;
+}
+.story-art::before {
+  content: "";
+  position: absolute;
+  inset: -1%;
+  background: url("./assets/menu/prologue.png") var(--column, 0%) var(--row) / 300% 200%;
+  opacity: 0;
+  transform: scale(1.12);
+  transition: opacity .32s, transform .6s;
+}
+.story-art:nth-child(2) { --column: 50%; }
+.story-art:nth-child(3) { --column: 100%; }
+.story-art.revealed::before { opacity: .56; transform: none; }
+.story-art.current { outline: 3px solid #ffd3e0; }
+.story-art.current::before { opacity: 1; }
+.prologue footer {
+  color: #412840;
+  background: #fff5f3;
+  border-radius: 14px;
+  padding: 15px 20px;
+}
+.prologue footer strong { color: #92436a; font-size: 14px; }
+.prologue p { margin: 6px 0 0; font-size: clamp(16px, 1.65vw, 21px); font-weight: 650; line-height: 1.5; word-break: keep-all; }
+@media (max-width: 680px) and (orientation: portrait) {
+  .story-panels { display: block; width: min(100%, 48dvh); margin: 16px auto; }
+  .story-art:not(.current) { display: none; }
+  .prologue footer { flex-direction: column; align-items: start; padding: 12px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .story-panels { max-width: 143dvh; margin: 9px auto; }
+  .prologue footer { padding: 7px 12px; }
+  .prologue p { font-size: 14px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-art::before { transition: none; }
+}

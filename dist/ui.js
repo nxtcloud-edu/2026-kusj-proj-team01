@@ -1,4 +1,4 @@
-import {clamp, rates, eventTimes} from './core.js';
+import {clamp, eventTimes} from './core.js';
 
 const seasons = ['봄', '여름', '가을', '겨울'];
 const campusPhotos = ['spring-campus-single-banner.png', 'summer-campus-shared.png',
@@ -35,9 +35,9 @@ export function createUI() {
   function toast(text){$('toast').textContent=text;$('toast').classList.add('show');toastUntil=performance.now()+2600;}
   function banner(text){$('banner').textContent=text;$('banner').classList.add('show');bannerUntil=performance.now()+2200;}
   function bind(id,fn){$(id)?.addEventListener('click',fn);}
-  function changeTags(changes){return changes.map(([k,n])=>`<span class="tag">${labels[k]||k} ${n>0?'+':''}${k==='gpa'?n.toFixed(2):Math.round(n)}${k==='gap'?' m':k==='boost'||k==='slow'?'초':''}</span>`).join('');}
+  function changeTags(changes){return changes.map(([k,n])=>`<span class="tag">${labels[k]||k} ${n>0?'+':''}${k==='gpa'?n.toFixed(2):k==='money'?n.toFixed(1):Math.round(n)}${k==='gap'?' m':k==='boost'||k==='slow'?'초':''}</span>`).join('');}
 
-  function showPause(resume, start, help) {
+  function showPause(resume, start, help, home) {
     modal.innerHTML = `<section class="run-pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
       <span class="pause-crest" aria-hidden="true">U</span>
       <span class="pause-spark pause-spark-nw" aria-hidden="true">✦</span><span class="pause-spark pause-spark-ne" aria-hidden="true">✧</span>
@@ -48,12 +48,29 @@ export function createUI() {
         <button type="button" class="pause-button" id="pauseSettings" aria-controls="pauseOptions" aria-expanded="false"><span aria-hidden="true">⚙</span> 설정</button>
         <div id="pauseOptions" hidden><button type="button" class="pause-link" id="pauseSound" aria-pressed="${sound}">효과음 ${sound ? '켜짐' : '꺼짐'}</button></div>
         <button type="button" class="pause-button" id="restartBtn"><span aria-hidden="true">↻</span> 다시 시작</button>
+        <button type="button" class="pause-button" id="pauseHome"><span aria-hidden="true">⌂</span> 홈으로 돌아가기</button>
       </div>
+
       <button type="button" class="pause-link" id="pauseHelp">게임 안내서</button>
     </section>`;
     bind('resumeBtn', resume);
     bind('restartBtn', start);
     bind('pauseHelp', help);
+    bind('pauseHome', () => {
+      const card = modal.querySelector('.run-pause-card');
+      card.innerHTML = `<h2 id="pauseTitle">홈으로 돌아갈까요?</h2>
+        <p class="pause-subtitle">이번 플레이 기록은 저장되지 않아요.</p>
+        <div class="pause-actions">
+          <button type="button" class="pause-button pause-resume" id="confirmHome">홈으로 돌아가기</button>
+          <button type="button" class="pause-button" id="stayPaused">취소</button>
+        </div>`;
+      bind('confirmHome', home);
+      bind('stayPaused', () => {
+        showPause(resume, start, help, home);
+        $('pauseHome').focus();
+      });
+      $('stayPaused').focus();
+    });
     bind('pauseSettings', () => {
       const settings = $('pauseOptions');
       settings.hidden = !settings.hidden;
@@ -81,11 +98,7 @@ export function createUI() {
   }
 
   function showChoice(state, event, eventLimit, choose) {
-    const probability = event.choices.map(choice => {
-      if (choice.type === 'study') return `성공 확률 ${Math.round(rates(state)[0] * 100)}%`;
-      if (choice.type === 'intern') return `합격 확률 ${Math.round(Math.min(.9, .38 + state.spec * .007) * 100)}%`;
-      return '';
-    });
+    // 선택지에는 제목만 보여 준다. 수치 변화는 고른 뒤 결과 카드에서 공개한다.
     modal.innerHTML = `<section class="run-event-card" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
       <div class="run-event-top">
         <div class="run-event-label"><span aria-hidden="true">▤</span> 캠퍼스 이벤트 <small>${state.year}학년 · ${state.eventIndex+1}/${eventTimes(state).length}</small></div>
@@ -100,9 +113,8 @@ export function createUI() {
       <div class="run-event-options">${event.choices.map((choice, index) => `
         <button type="button" class="run-event-option" id="choice${index}">
           <kbd>${String.fromCharCode(65 + index)}</kbd>
-          <span><strong>${choice.title}</strong><small>${choice.desc}${probability[index] ? ` · ${probability[index]}` : ''}</small></span>
+          <span><strong>${choice.title}</strong></span>
         </button>`).join('')}</div>
-      <p class="run-event-foot"><strong>선택 결과</strong> 선택 후 변화가 공개됩니다. 시간이 끝나면 B가 선택됩니다.</p>
     </section>`;
     event.choices.forEach((_, index) => bind('choice' + index, () => choose(index)));
     $('eventTitle').focus({preventScroll: true});
@@ -112,9 +124,10 @@ export function createUI() {
     if (eventResult) {
       const adverseOnIncrease = ['fatigue', 'interest', 'slow'];
       const outcome = changes.map(([key, value]) => {
-        const direction = Math.sign(value) * (adverseOnIncrease.includes(key) ? -1 : 1);
+        const shown = key === 'fatigue' ? Math.round(value) : value;   // 피로도는 정수로 표시
+        const direction = Math.sign(shown) * (adverseOnIncrease.includes(key) ? -1 : 1);
         const unit = {money: '만원', gap: 'm', boost: '초', slow: '초'}[key] || '';
-        return `<div><dt>${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(value)}${unit}</dd></div>`;
+        return `<div><dt>${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(shown)}${unit}</dd></div>`;
       }).join('');
       modal.innerHTML = `<section class="run-event-card run-event-result" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div class="run-event-label"><span aria-hidden="true">▤</span> ${eyebrow}</div>
@@ -148,7 +161,7 @@ export function createUI() {
     $('chase').classList.toggle('run-near', state.gap < 7);
     for (const {key, max} of hudStats) {
       const value = key === 'gpa' ? state.gpa.toFixed(2) : Math.round(state[key]);
-      $('hud-' + key).textContent = key === 'gpa' ? value + ' / 4.5' : key === 'money' ? Math.floor(state.money) + '만' : value;
+      $('hud-' + key).textContent = key === 'gpa' ? value + ' / 4.5' : key === 'money' ? state.money.toFixed(1) + '만' : value;
       $('meter-' + key).value = clamp(state[key], 0, max);
     }
     const active = state.boost > 0;

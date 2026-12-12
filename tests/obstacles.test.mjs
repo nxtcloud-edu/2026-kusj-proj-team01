@@ -10,13 +10,13 @@ let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log('PASS', name); };
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const src = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-const KINDS = O.KIND_NAMES, NEW_KINDS = ['fence', 'cart', 'bike', 'homework', 'banner', 'thesis'], LEGACY = ['barricade', 'careerGate', 'bookpile'];
+const KINDS = O.KIND_NAMES, NEW_KINDS = ['scooter', 'fence', 'cart', 'bike', 'homework', 'banner', 'thesis'], LEGACY = ['barricade', 'careerGate', 'bookpile'];
 const baseSpeed = year => speed({ year, fatigue: 0, slow: 0, boost: 0 });
 const SPEEDS = [baseSpeed(1) * .6, baseSpeed(1), baseSpeed(4), R.MAX_RUN_SPEED], DTS = [.008, .016, .033, .05];
 
-check('장애물 종류: 요구한 6종과 기존 3종 변형이 모두 있고 type·판정 방식이 맞다', () => {
+check('장애물 종류: 신규 7종과 기존 3종 변형이 모두 있고 type·판정 방식이 맞다', () => {
   assert.deepEqual([...KINDS].sort(), [...NEW_KINDS, ...LEGACY].sort());
-  const expected = { fence: ['barrier', 'jump'], homework: ['barrier', 'jump'], barricade: ['barrier', 'jump'], banner: ['gate', 'slide'], careerGate: ['gate', 'slide'], bike: ['books', 'dodge'], cart: ['books', 'dodge'], thesis: ['books', 'dodge'], bookpile: ['books', 'dodge'] };
+  const expected = { scooter: ['books', 'dodge'], fence: ['barrier', 'jump'], homework: ['barrier', 'jump'], barricade: ['barrier', 'jump'], banner: ['gate', 'slide'], careerGate: ['gate', 'slide'], bike: ['books', 'dodge'], cart: ['books', 'dodge'], thesis: ['books', 'dodge'], bookpile: ['books', 'dodge'] };
   for (const [kind, [type, mode]] of Object.entries(expected)) {
     assert.equal(O.KIND_DEFS[kind].type, type, kind);
     assert.equal(O.KIND_HITBOX[kind].mode, mode, kind);
@@ -29,7 +29,7 @@ check('장애물 종류: 요구한 6종과 기존 3종 변형이 모두 있고 t
 check('부품 목록: 값이 유효하고 부품 수가 예산 안에 있다', () => {
   for (const kind of KINDS) {
     const parts = O.KIND_DEFS[kind].parts;
-    const minimum = NEW_KINDS.includes(kind) ? 12 : 4;   // 신규 6종은 디테일이 있어야 하고, 기존 3종은 원래 단순한 모델
+    const minimum = NEW_KINDS.includes(kind) ? 12 : 4;   // 신규 7종은 디테일이 있어야 하고, 기존 3종은 원래 단순한 모델
     assert(parts.length >= minimum && parts.length <= 80, `${kind} 부품 ${parts.length}개`);
     for (const p of parts) {
       assert(['box', 'cylinder', 'cone', 'sphere', 'torus'].includes(p.shape), kind);
@@ -216,7 +216,7 @@ check('학년별 장애물 구성: 1학년은 펜스·자전거·현수막 중�
   assert(y[4].share(['thesis']) > y[3].share(['thesis']) && y[3].share(['thesis']) > y[2].share(['thesis']), '논문 더미는 학년이 오를수록 증가');
   const dodge4 = O.KINDS_BY_TYPE.books.map(k => y[4].kinds[k] || 0);
   assert.equal(Math.max(...dodge4), y[4].kinds.thesis, '4학년 좌우 이동형 중 논문 더미가 가장 많다');
-  assert.equal(Object.keys(y[3].kinds).length, 9, '3학년은 모든 종류가 섞인다');
+  assert.equal(Object.keys(y[3].kinds).length, 10, '3학년은 모든 종류가 섞인다');
   for (let year = 1; year <= 4; year++) {
     assert(Object.keys(y[year].kinds).length >= 6, `${year}학년 종류 수 ${Object.keys(y[year].kinds).length}`);
     for (const t of ['barrier', 'gate', 'books']) assert(y[year].types[t] / y[year].rows > .27 && y[year].types[t] / y[year].rows < .40, `${year}학년 ${t} 비율 ${y[year].types[t] / y[year].rows}`);   // type 분포(난이도)는 3-0과 같다
@@ -311,8 +311,8 @@ check('모델 합치기: 종류별 지오메트리는 한 번만 만들어지고
     assert(triangles >= (NEW_KINDS.includes(kind) ? 150 : 40) && triangles <= 3500, `${kind} 삼각형 ${triangles}`);   // 신규 모델은 디테일이 있어야 하고, 장면 부담을 위해 상한을 둔다
     T.add(kind);
   }
-  assert.equal(T.size, 9);
-  assert.equal(P.propStats().bakedKinds, 9);
+  assert.equal(T.size, KINDS.length);
+  assert.equal(P.propStats().bakedKinds, KINDS.length);
 });
 
 check('장애물 인스턴스: 지오메트리·재질·데칼 텍스처를 공유하고 메시 수가 적다', () => {
@@ -353,7 +353,7 @@ check('객체 풀: kind별 key, 상한(maxFree) 초과분은 버리고 총 생�
     assert(s.created - s.discarded <= 18 + 4, `${kind} 살아 있는 객체 ${s.created - s.discarded}: 동시 사용량(18)+보관 상한(4)을 넘으면 안 됨`);   // 총 생성 수는 버린 만큼 늘 수 있다
     assert.equal(s.created - s.discarded, s.free + s.inUse, `${kind} 객체 수 일치`);
   }
-  assert(Object.keys(stats).length <= 9);
+  assert(Object.keys(stats).length <= KINDS.length);
   assert(discards.length > 0, '상한을 넘은 반납은 버려져야 함');
   while (live.length) pool.release(live.pop());
   assert.equal(pool.inUse, 0);
@@ -362,7 +362,7 @@ check('객체 풀: kind별 key, 상한(maxFree) 초과분은 버리고 총 생�
 
 check('runner.js 연결: props.js 모델, kind 전달, 풀 key, 경고등 갱신, 옛 모델 코드 제거', () => {
   const game = src('dist/runner.js');
-  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', "spawnItem('barrier',0,-52,'fence')", 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
+  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
     assert(game.includes(needle), `game.js에 ${needle} 없음`);
   for (const old of ['0xf1773e', "sign(g,'진로 상담'", '0xb85549', 'if(type===\'barrier\')', "type==='gate'){"]) assert(!game.includes(old), `game.js에 옛 모델 코드 ${old} 잔존`);
   assert(game.includes('createDebugTools({renderer,scene,player,spawnItem,clearItems,'), '디버그 쇼케이스용 함수 전달');

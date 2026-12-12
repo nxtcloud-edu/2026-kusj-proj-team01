@@ -46,15 +46,15 @@ check('경로 구간: 처음 구간이 입구(카메라 뒤)부터 줄 생성 �
   assert(ended > 8 && ended < 16, `경로 구간 시간 ${ended.toFixed(1)}초`);
 });
 
-check('경로별 장애물: 강의동에는 자전거·공사 펜스가 나오지 않고, 골목은 공사·자전거·카트가 많다. 새 종류는 만들지 않는다', () => {
-  assert.equal(Object.keys(O.KIND_DEFS).length, 9);
+check('경로별 장애물: 강의동에는 자전거·공사 펜스가 나오지 않고, 골목은 공사·자전거·카트가 많다. 킥보드는 실외에서만 나온다', () => {
+  assert.equal(Object.keys(O.KIND_DEFS).length, 10);
   for (let year = 1; year <= 4; year++) {
     const rng = R.createRng(77 + year), pl = R.createRowPlanner(rng, { features: true }), cnt = { alley: {}, hall: {}, road: {} };
     for (const path of ['alley', 'hall', 'road']) for (let i = 0; i < 400; i++) {
       const plan = pl.next(year, path);
       for (const p of [...plan, ...(plan.extras || [])]) if (p.type !== 'coin' && O.KIND_DEFS[p.kind]) cnt[path][p.kind] = (cnt[path][p.kind] || 0) + 1;
     }
-    assert(!cnt.hall.bike && !cnt.hall.fence && !cnt.hall.barricade, `year ${year} 강의동에 금지 종류 ${JSON.stringify(cnt.hall)}`);
+    assert(!cnt.hall.scooter && !cnt.hall.bike && !cnt.hall.fence && !cnt.hall.barricade, `year ${year} 강의동에 금지 종류 ${JSON.stringify(cnt.hall)}`);
     const share = (c, ks) => ks.reduce((a, k) => a + (c[k] || 0), 0) / Math.max(1, Object.values(c).reduce((a, b) => a + b, 0));
     assert(share(cnt.alley, ['fence', 'barricade', 'bike', 'cart']) >= share(cnt.road, ['fence', 'barricade', 'bike', 'cart']) + (year >= 2 ? .08 : 0), `year ${year} 골목 비율`);
     assert(share(cnt.hall, ['homework', 'bookpile', 'cart', 'banner', 'careerGate', 'thesis']) === 1);

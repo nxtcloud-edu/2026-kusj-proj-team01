@@ -12,11 +12,11 @@ function iconButton(id, label, symbol) {
 }
 
 function menuButton(id, label, symbol) {
-  return `<button type="button" class="front-button" id="${id}"${id === 'storyBtn' ? ' disabled' : ''}>
+  return `<button type="button" class="front-button" id="${id}">
     <span class="front-symbol" aria-hidden="true">${symbol}</span>${label}</button>`;
 }
 
-export function createFrontScreens(root, {select, start, home, help, toggleSound, soundEnabled, ranking, collection}) {
+export function createFrontScreens(root, {select, start, story, home, help, toggleSound, soundEnabled, ranking, collection}) {
   let student = 'boy';
   const get = id => root.querySelector('#' + id);
   const bind = (id, action) => get(id).addEventListener('click', action);
@@ -78,6 +78,7 @@ export function createFrontScreens(root, {select, start, home, help, toggleSound
       </div>
       <aside class="front-panel" id="frontPanel" hidden></aside>`;
     bind('startBtn', select);
+    bind('storyBtn', () => story(student));
     bind('characterBtn', select);
     bind('introHelp', help);
     bind('introCollection', collection);

@@ -519,7 +519,7 @@ export const FEATURE_CHANCE = [{ deck: .12, pad: .12 }, { deck: .14, pad: .12 },
 export const FEATURE_COOLDOWN = 4;               // 특수 구간이 끝난 뒤 쉬는 줄 수
 export const DECK_OBSTACLE_CHANCE = .6, DECK_OBSTACLE_S = 38;   // 데크 위 점프 장애물 (앞쪽 끝에서 38m)
 export const DECK_COIN_COUNT = 11, DECK_COIN_START = 17;
-export const PAD_COIN_COUNT = 8, PAD_COIN_START = 6, PAD_COIN_STEP = 4.5;
+export const PAD_COIN_COUNT = 8, PAD_COIN_START = 4, PAD_COIN_STEP = (PAD.arcLength - 2 * PAD_COIN_START) / (PAD_COIN_COUNT - 1);
 export const RISK_COIN_CHANCE = .7;
 // 점프 장애물 위 코인 호: [장애물 기준 z 차이, baseY]. 실제 점프(최고 2.55, ±4m에서 약 2.3, ±8m에서 약 1.5)를 따라 올라갔다 내려오고,
 // 앞쪽 첫 코인(.9)만 지상에서도 먹을 수 있어 점프로 이어지게 유도한다.

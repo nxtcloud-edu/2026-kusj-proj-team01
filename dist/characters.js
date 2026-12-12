@@ -110,7 +110,7 @@ function createGirlAccessories() {
   return group;
 }
 
-function createBoyAppearance(model) {
+function createStudentAppearance(model, spine) {
   const mesh = model.getObjectByName('char1');
   const originalGeometry = mesh.geometry;
   const originalMaterial = mesh.material;
@@ -144,21 +144,61 @@ function createBoyAppearance(model) {
     position.setY(i, y - crown * .025 + hair * Math.sin(x * 63 + z * 14) * .008 +
       nape * Math.max(0, 1.404 - y) * .88);
     position.setZ(i, z - visor * Math.max(0, z - .106) - nape * Math.min(0, z + .058) * .62);
-    color.set([1 - hair * .48, 1 - hair * .64, 1 - hair * .51], i * 3);
+    // 등판과 소매를 구분해 달리는 뒷모습에서도 과잠과 가방이 보이게 한다.
+    const torso = y > .76 && y < 1.31 && Math.abs(x) < .27;
+    if (hair > .1) color.set([.16, .13, .17], i * 3);
+    else if (torso && z < -.135) color.set([1.45, 1.09, .68], i * 3);
+    else if (torso) color.set([.045, .32, .27], i * 3);
+    else if (y > .14 && y <= .76) color.set([.32, .43, .6], i * 3);
   }
+  geometry.computeVertexNormals();
   position.needsUpdate = true;
   geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
   const material = originalMaterial.clone();
   material.vertexColors = true;
+  const girlMaterial = originalMaterial.clone();
+  const girlGeometry = originalGeometry.clone();
+  const girlColors = new Float32Array(position.count * 3).fill(1);
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > .78 && y < 1.29 && position.getZ(i) < -.135) {
+      girlColors.set([1.5, .52, .84], i * 3);
+    }
+  }
+  girlGeometry.setAttribute('color', new THREE.BufferAttribute(girlColors, 3));
+  girlMaterial.vertexColors = true;
+  // 긴 머리가 내려오는 등 부분을 과잠의 후드로 감싸고 상체 본을 따라가게 한다.
+  const hood = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshStandardMaterial({color: 0x215750, roughness: .92}),
+  );
+  hood.position.set(0, 1.253, -.108);
+  hood.scale.set(.192, .133, .112);
+  model.add(hood);
+  spine.attach(hood);
   return girl => {
-    mesh.geometry = girl ? originalGeometry : geometry;
-    mesh.material = girl ? originalMaterial : material;
+    hood.visible = !girl;
+    mesh.geometry = girl ? girlGeometry : geometry;
+    mesh.material = girl ? girlMaterial : material;
   };
 }
 
 export function createCharacterVisuals(player, professor) {
   let student, teacher, joints, gait, readyMs, applyStudentAppearance, status = 'loading';
   let studentId = 'boy';
+  const teacherMaterials = new Set();
+  function registerTeacher(group, clone) {
+    group.traverse(part => {
+      if (!part.isMesh) return;
+      if (clone) part.material = part.material.clone();
+      part.material.transparent = true;
+      teacherMaterials.add(part.material);
+    });
+  }
+  registerTeacher(professor.hips, true);
+  function setPursuit(amount) {
+    for (const material of teacherMaterials) material.opacity = Math.min(1, amount);
+  }
   const fallbackAccessories = createGirlAccessories();
   fallbackAccessories.position.set(0, 2.58, 0);
   fallbackAccessories.scale.setScalar(heightScale);
@@ -199,13 +239,14 @@ export function createCharacterVisuals(player, professor) {
       loader.loadAsync(new URL('./assets/characters/' + file, import.meta.url).href)));
     student = rig(studentAsset, assets.student.clips, player.g);
     teacher = rig(professorAsset, assets.professor.clips, professor.g);
+    registerTeacher(teacher.model, false);
     joints = {
       arm: teacher.bone('RightArm'), fore: teacher.bone('RightForeArm'), hand: teacher.bone('RightHand'),
       spine: student.bone('Spine2'), head: student.bone('Head'),
       arms: [student.bone('LeftArm'), student.bone('RightArm')],
       knees: [student.bone('LeftLeg'), student.bone('RightLeg')],
     };
-    applyStudentAppearance = createBoyAppearance(student.model);
+    applyStudentAppearance = createStudentAppearance(student.model, joints.spine);
     setStudent(studentId);
     gait = gaitTracks(teacher);
     status = 'ready';
@@ -361,6 +402,7 @@ export function createCharacterVisuals(player, professor) {
     reset, running, startCatch, catchFrame, setStudent,
     impact: () => { hit = .58; },
     catchDone: () => sequence?.done === true,
+    setPursuit,
     snapshot: () => ({status, readyMs, student: studentId, catchTime: sequence?.time, contactAt: sequence?.contact, contactError: sequence?.error}),
   };
 }

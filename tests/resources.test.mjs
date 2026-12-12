@@ -153,7 +153,8 @@ check('runner.js 자원 관리: 풀 반납·간판 캐시·단일 scene.remove �
 
 check('runner.js 재시작(reset) 시 흔들림·플레이어 높이 초기화와 스폰 타이머/줄 생성기 초기화', () => {
   const startLine = gameSource.split('\n').find(l => l.trimStart().startsWith('function reset(){'));   // 팀 구조에서는 game.js start()가 runner.reset()을 호출한다
-  for (const text of ['clearItems()', 'rowPlanner.reset()', 'spawnTime=.3', 'shake=0', 'player.g.position.y=0']) assert(startLine.includes(text), text);
+  // 스폰 타이머는 시작 줄을 무작위로 깔아 두는 prefillRows()에서 맞춘다.
+  for (const text of ['clearItems()', 'rowPlanner.reset()', 'prefillRows()', 'shake=0', 'player.g.position.y=0']) assert(startLine.includes(text), text);
 });
 
 check('개발용 표시는 ?debug=1일 때만 동적으로 로드되고 일반 실행에는 영향이 없다', () => {

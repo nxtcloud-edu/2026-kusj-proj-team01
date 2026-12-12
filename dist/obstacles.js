@@ -191,7 +191,75 @@ function bookpileParts() {
 }
 
 // 학년별 가중치 [1학년, 2학년, 3학년, 4학년]. 같은 type 안에서만 비교하므로 type 분포(난이도)는 바뀌지 않는다.
+// +Z가 플레이어 방향이다. 정면 모델의 핸들 폭과 앞뒤 바퀴로 판정 범위도 계산한다.
+function scooterParts() {
+  const mint = 0x12bda7, dark = 0x202936, metal = 0xb5d4dc;
+  const jacket = 0xef692f, jeans = 0x344968, skin = 0xffbf91, ivory = 0xfff4db;
+  const across = {r: [0, 0, PI / 2]};
+  const parts = [
+    box(0, .195, 0, .245, .08, 1.22, mint),
+    box(0, .24, 0, .215, .018, 1.01, dark),
+    cyl(0, .85, .525, .046, 1.45, mint, {r: [-.13, 0, 0]}),
+    cyl(0, 1.57, .43, .033, 1.2, metal, across),
+    box(0, 1.57, .46, .19, .125, .13, dark),
+    cyl(0, 1.57, .533, .052, .025, 0xffed9d, {r: [PI / 2, 0, 0], glow: true}),
+    // 등가방과 살짝 앞으로 숙인 상체
+    sph(0, 1.78, -.235, .262, .357, .145, dark),
+    sph(0, 1.39, -.1, .214, .166, .153, jeans),
+    sph(0, 1.69, -.042, .247, .39, .167, jacket, {r: [.19, 0, 0]}),
+    sph(0, 1.94, .008, .307, .16, .174, jacket),
+    cyl(0, 1.465, -.08, .212, .085, 0xb54327),
+    box(0, 1.782, .131, .026, .52, .025, ivory, {r: [.19, 0, 0]}),
+    cyl(0, 2.112, .052, .092, .235, skin),
+    sph(0, 2.177, .115, .125, .109, .121, skin),
+    sph(0, 2.315, .087, .181, .224, .187, skin),
+    sph(0, 2.367, .022, .202, .213, .184, 0x322538),
+    sph(0, 2.479, .072, .226, .178, .231, mint),
+    sph(0, 2.425, .17, .229, .034, .202, dark),
+    box(0, 2.555, .26, .05, .084, .018, ivory, {r: [-.55, 0, 0]}),
+    sph(0, 2.277, .27, .027, .033, .031, 0xe59a79),
+    box(0, 2.208, .236, .068, .012, .015, 0x8e483d),
+  ];
+
+  // 원기둥의 길이 축을 두 관절 사이에 정렬한다.
+  function limb([x, y, z], [endX, endY, endZ], radius, color) {
+    const dx = endX - x, dy = endY - y, dz = endZ - z;
+    const length = Math.hypot(dx, dy, dz);
+    const r = [Math.atan2(dz, dy), 0, -Math.asin(dx / length)];
+    parts.push(cyl(x + dx / 2, y + dy / 2, z + dz / 2, radius, length, color, {r}));
+  }
+
+  for (const side of [-1, 1]) {
+    const wheelZ = side * .62;
+    const footZ = side * .245;
+    const knee = [side * .124, .852, footZ + .065];
+    const elbow = [side * .394, 1.604, .14];
+    const grip = [side * .458, 1.576, .426];
+    parts.push(
+      cyl(0, .16, wheelZ, .16, .097, dark, across),
+      cyl(0, .16, wheelZ, .083, .111, metal, across),
+      cyl(side * .49, 1.57, .43, .046, .23, dark, across),
+      sph(side * .062, .321, footZ, .088, .077, .178, ivory),
+      box(side * .062, .266, footZ, .165, .035, .329, dark),
+      sph(...knee, .097, .105, .099, jeans),
+      sph(side * .266, 1.926, .006, .114, .126, .126, jacket),
+      sph(...elbow, .088, .09, .088, jacket),
+      sph(...grip, .082, .077, .077, skin),
+      sph(side * .173, 2.298, .085, .035, .063, .045, skin),
+      sph(side * .071, 2.322, .259, .019, .028, .015, dark),
+      box(side * .072, 2.366, .251, .067, .014, .02, dark, {r: [0, side * .32, side * .1]}),
+    );
+    limb([side * .108, 1.392, -.1], knee, .106, jeans);
+    limb(knee, [side * .061, .34, footZ - .054], .081, jeans);
+    limb([side * .27, 1.93, .003], elbow, .096, jacket);
+    limb(elbow, grip, .076, jacket);
+    limb([side * .196, 2.031, .116], [side * .161, 1.714, .094], .031, dark);
+  }
+  return parts;
+}
+
 export const KIND_DEFS = {
+  scooter: { type: 'books', label: '킥보드 탄 학생', weights: [1.4, 1.6, 1.6, 1.4], parts: scooterParts() },
   fence: { type: 'barrier', label: '공사 펜스', weights: [4, 2.5, 2, 2], parts: fenceParts() },
   homework: { type: 'barrier', label: '밀린 과제 더미', weights: [.7, 3, 2, 2], parts: homeworkParts(),
     decals: [{ text: '과제 D-1', bg: '#e2453c', fg: '#ffffff', w: .8, h: .2, p: [0, .59, .47] }] },
@@ -302,7 +370,7 @@ for (const [kind, def] of Object.entries(KIND_DEFS)) { KIND_MODEL[kind] = derive
 // 줄 생성기가 겹치는 줄 수를 3줄 이하로 관리할 수 있다.
 export const DECK = { length: 70, rampUp: 14, rampDown: 14, height: 2.2, halfWidth: 1.15 };
 // 점프대: 밟으면 거리 기준(arcLength m)으로 높고 긴 자동 점프. 공중 코인은 이 포물선을 따라 놓는다.
-export const PAD = { halfWidth: .95, depth: 2.4, height: .45, maxFootHeight: .45, arcLength: 44, peak: 4.4, minDuration: .85, maxDuration: 3.0 };
+export const PAD = { halfWidth: .95, depth: 2.4, height: .45, maxFootHeight: .45, arcLength: 30, peak: 3.3, minDuration: .65, maxDuration: 1.8 };
 
 function padParts() {
   const a = Math.atan2(PAD.height, PAD.depth), out = [wedge(0, PAD.height / 2, 0, 1.9, PAD.height, PAD.depth, 0xffc83d)];
@@ -429,11 +497,11 @@ export const defOf = kind => KIND_DEFS[kind] || SPECIAL_DEFS[kind];
 
 // ---- 학년별 가중치 선택 ----
 export const RECENT_PENALTY = .3;   // 최근에 나온 종류는 가중치를 이 비율로 낮춰 연속 반복을 줄인다
-// 갈림길 경로별 가중치 배수. 골목: 공사·자전거·카트. 강의동: 과제·책·카트·현수막(자전거와 공사 펜스는 나오지 않는다). 새 종류를 만들지 않고 기존 9종의 비율만 바꾼다.
+// 갈림길 경로별 가중치 배수. 골목: 공사·자전거·카트. 강의동: 과제·책·카트·현수막(자전거와 공사 펜스는 나오지 않는다). 킥보드는 실외에만 등장한다.
 export const PATH_MULT = {
   road: {},
   alley: { fence: 3, barricade: 2, bike: 3, cart: 3, homework: .3, bookpile: .3, thesis: .3, careerGate: .3 },
-  hall: { fence: 0, barricade: 0, bike: 0, homework: 3, banner: 2.5, careerGate: 2, cart: 2.5, bookpile: 3, thesis: 1.5 },
+  hall: { scooter: 0, fence: 0, barricade: 0, bike: 0, homework: 3, banner: 2.5, careerGate: 2, cart: 2.5, bookpile: 3, thesis: 1.5 },
 };
 export function kindWeight(kind, year, recent = [], path = 'road') {
   const m = (PATH_MULT[path] || {})[kind];
