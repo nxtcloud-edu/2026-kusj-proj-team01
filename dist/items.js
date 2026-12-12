@@ -60,7 +60,7 @@ export function createChoiceObserver(getScenario) {
 export const ITEM_EFFECTS = {
   enabled: false,
   proposals: {
-    bottle: { fatigue: -2 }, book: { spec: .5 }, pillow: { fatigue: -3 }, cash: { money: 1 }, trophy: { spec: 1 }, flask: { interest: 1 },
+    bottle: {}, book: { spec: .5 }, pillow: {}, cash: { money: 1 }, trophy: { spec: 1 }, flask: { interest: 1 },
   },
 };
 export const itemHooks = { onCollect: null, applyEffect: null };

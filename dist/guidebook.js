@@ -115,7 +115,7 @@ function markup() {
               <section class="guide-entry">
                 ${heading('guide-items', '주요 아이템', 'medal')}
                 <ul class="guide-items" aria-label="선택에 따라 등장하는 아이템">${Object.entries(ITEM_LABEL).map(([id, label]) => `<li title="${label}">${icon(itemIcons[id])}<span class="guide-sr-only">${label}</span></li>`).join('')}</ul>
-                <p><strong>코인</strong>을 모으면 점수와 추격 거리가 늘고 피로도가 조금 줄어요. 선택에 따라 ${ITEM_DURATION}초 동안 코인이 다른 아이템으로 바뀌며 보상은 같아요.</p>
+                <p><strong>코인</strong>을 모으면 기본 점수 80점을 얻고 교수님과의 거리가 0.05m 늘어나요. 피로도는 0.35씩 줄어요. 선택에 따라 ${ITEM_DURATION}초 동안 코인이 다른 아이템으로 바뀌며 보상은 같아요.</p>
                 <p><strong>부스터</strong> 게이지가 차면 SHIFT 또는 화면 버튼으로 ${BOOST_DURATION}초 가속해요. 쓰면 피로도가 ${BOOST_FATIGUE} 올라요.</p>
               </section>
             </div>

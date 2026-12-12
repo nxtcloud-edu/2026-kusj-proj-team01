@@ -138,6 +138,45 @@
   .run-stat small { font-size: 10px; white-space: normal; }
   .run-stat b { grid-column: 1 / -1; font-size: 12px; }
 }
+/* 값이 바뀌어도 아이콘, 게이지와 숫자의 오른쪽 끝을 유지한다. */
+.run-hud b:not(.run-year) { text-align: right; font-variant-numeric: tabular-nums; }
+#score { width: 6ch; }
+#coinCount { width: 3ch; flex: none; }
+#gapText { width: 6.2ch; }
+#boostLabel { width: 5.4em; }
+.run-stat b { width: 3ch; }
+#hud-gpa { width: 8.6ch; }
+#hud-money { width: calc(5ch + 1em); }
+#hud .run-year { flex: 0 0 7.2em; justify-content: center; }
+@media (min-width: 1101px) and (max-width: 1280px), (min-width: 571px) and (max-width: 690px) {
+  .run-stat { grid-template-columns: auto auto; gap: 2px 4px; }
+  .run-stat b { grid-column: 1 / -1; justify-self: end; }
+}
+@media (max-width: 570px) {
+  #hud .run-year { flex-basis: 6.2em; }
+  #hud .run-boost { grid-template-columns: auto 5em; font-size: 10px; }
+  .run-stat b { justify-self: end; }
+}
+@media (max-width: 440px) {
+  .run-crest { display: none; }
+}
+@media (max-width: 400px) {
+  #hud .run-year, .run-score, .run-coin, #hud .run-boost, #hud .run-chase { padding-inline: 2px; }
+  .run-coin { gap: 2px; }
+  .run-bolt { display: none; }
+  #hud .run-boost { grid-template-columns: 5em; }
+}
+@media (max-width: 374px) {
+  .run-stat svg { display: none; }
+  .run-stat { grid-template-columns: auto; }
+  .run-stat { padding-inline: 1px; }
+  .run-stat b { font-size: 11px; }
+}
+@media (max-width: 345px) {
+  .run-hud { gap: 2px; }
+  #hud .run-year { font-size: 9px; }
+  .run-score b, .run-coin b, .run-chase b { font-size: 11px; }
+}
 @media (pointer: coarse) {
   #touchControls { display: flex; }
   #bottomHud .hint { display: none; }
@@ -398,6 +437,28 @@
 }
 .run-event-foot strong { color: #85436a; margin-right: .55em; }
 .run-event-result { width: min(68vw, 830px); }
+.run-burn { text-align: center; font-variant-numeric: tabular-nums; word-break: keep-all; }
+.run-burn .run-event-label { margin-inline: auto; width: fit-content; }
+.run-burn .run-event-foot { text-align: left; }
+.burn-summary {
+  display: grid; grid-template-columns: 1fr 1fr 1.45fr; gap: 8px; margin: 14px 0;
+}
+.burn-summary div { background: #fffaf6; border: 1px solid #dfb7ce; border-radius: 12px; padding: 10px 4px; }
+.burn-summary dt { color: #6e5268; font-size: clamp(12px, 1vw, 16px); }
+.burn-summary dd { margin: 0; font-size: clamp(16px, 1.6vw, 26px); font-weight: 850; color: #753760; }
+.burn-summary div:nth-child(2) dd { color: #28634b; }
+.burn-warning { color: #91274d; }
+@media (max-width: 560px) {
+  .burn-summary { grid-template-columns: 1fr; gap: 4px; }
+  .burn-summary div { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; }
+}
+.run-burn .burn-value {
+  color: #943d6b; font-weight: 900; font-size: clamp(36px, 8vh, 82px);
+  line-height: 1.15; margin: .18em auto;
+}
+.run-burn #burnBar { display: block; width: 90%; margin: 10px auto; height: 14px; accent-color: #b94d80; }
+.run-burn .run-event-continue { touch-action: manipulation; user-select: none; }
+.run-burn #burnTap:active { background: #ecabc9; }
 .run-event-result h2 { margin-top: .45em; }
 .run-event-deltas { display: flex; flex-wrap: wrap; gap: 6px 15px; margin: 5px 0 0; }
 .run-event-deltas div { min-width: 52px; }

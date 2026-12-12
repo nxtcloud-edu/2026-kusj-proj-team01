@@ -1,5 +1,5 @@
 import {endingCategory, endingIds, tierForEnding} from './tiers.js';
-import {rankedResults, seasons, statFields} from './result-records.js';
+import {cleanName, leaderboard, seasons, statFields} from './result-records.js';
 
 const number = new Intl.NumberFormat('ko-KR');
 const decimal = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2});
@@ -84,7 +84,7 @@ export function createResultsScreens(root, {home, retry}) {
     const failed = status === 'caught' || status === 'deferred';
     const message = status === 'advance' ? `${year + 1}학년(${seasons[year][0]})으로 진급합니다.` : {
       graduated: '4학년을 마치고 졸업했습니다.',
-      deferred: '4학년을 마쳤지만 졸업에 필요한 학점에 미치지 못했습니다.',
+      deferred: '4학년 완주! 졸업하려면 학점 3.0 이상과 취업 스펙 40 이상이 모두 필요합니다.',
       caught: '교수님에게 잡혀 이번 학년을 완주하지 못했습니다.',
     }[status];
     const summary = status === 'caught' ? '추격 거리가 0이 되어 이번 달리기가 끝났습니다.' :
@@ -97,16 +97,42 @@ export function createResultsScreens(root, {home, retry}) {
         <div class="year-report-grid">
           ${portrait(student, campus(year), `${year}학년 · ${season}`)}
           <div class="year-report-content">
-            <section class="result-box"><h2>학년 성과</h2><p class="year-score">총점 <b>${number.format(score)}</b></p>
+            <section class="result-box"><h2>학년 성과</h2><p class="year-score">점수 <b>${number.format(score)}</b></p>
               ${statsList(stats, opening)}</section>
             <section class="result-box result-note"><h2>총평</h2><p>${summary}</p></section>
           </div>
         </div>
         <footer class="result-actions">
-          ${failed ? button('yearRetry', '다시 플레이') + button('yearHome', '메인 화면') : ''}
-          ${button('advanceReport', `<span class="result-label">${status === 'advance' ? '다음 학년으로 ›' : '엔딩 보기 ›'}</span><small class="result-key" aria-hidden="true">(Enter)</small>`, true)}
+          ${button('advanceReport', `<span class="result-label">${status === 'advance' ? '다음 학년으로 ›' : '점수 등록 ›'}</span><small class="result-key" aria-hidden="true">(Enter)</small>`, true)}
         </footer>
-      </article>`, failed ? {advanceReport: next, yearRetry: retry, yearHome: home} : {advanceReport: next});
+      </article>`, {advanceReport: next}, null);
+  }
+
+  function showRegistration(run, register) {
+    render('registration', 'year-' + run.year, campus(run.year), `
+      <article class="result-paper score-entry">
+        ${paperHeader('CAMPUS RUN · SCORE', '점수 등록', '닉네임을 등록하면 엔딩이 열려요.')}
+        <p class="entry-score">최종 점수 <b>${number.format(run.score)}점</b></p>
+        <form novalidate>
+          <label for="scoreName">닉네임 <small>1~12자</small></label>
+          <input id="scoreName" required maxlength="12" autocomplete="off" placeholder="닉네임을 입력하세요" aria-describedby="entryHint entryError">
+          <small id="entryHint">이 브라우저의 명예의 전당에 저장돼요.</small>
+          <span id="entryError" role="alert"></span>
+          <button type="submit" class="result-button result-primary">등록하고 엔딩 보기 ›</button>
+        </form>
+      </article>`, {}, null);
+    const form = root.querySelector('form');
+    const input = form.querySelector('input');
+    const error = form.querySelector('#entryError');
+    input.focus();
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!root.contains(form)) return;
+      const name = cleanName(input.value);
+      if (name && register(name)) return;
+      error.textContent = name ? '저장할 수 없어요. 브라우저 저장 공간과 권한을 확인하고 다시 시도해 주세요.' : '공백을 제외한 닉네임을 입력해 주세요.';
+      input.focus();
+    });
   }
 
   function showEnding(result, student, finalReport, back = home) {
@@ -134,12 +160,14 @@ export function createResultsScreens(root, {home, retry}) {
   function showFinal(run, records) {
     const again = () => showFinal(run, records);
     const tier = tierForEnding(run.result.id);
+    const bonus = run.score - run.baseScore;
+    const bonusLabel = bonus > 0 ? ` (${tier.title.replace(/ 합격$/, '')} 보너스 +${number.format(bonus)})` : '';
     const status = run.graduated ? '졸업 성공' : run.caught ? '포획 · 졸업하지 못함' : '졸업 유예';
     render('final', 'final', campus(run.year), `
       <article class="result-paper final-paper">
         ${paperHeader('CAMPUS LIFE FINAL REPORT', '대학생활 최종 결과 보고서', `${run.year}학년 · ${status}`)}
         <div class="final-report-grid">
-          ${portrait(run.student, campus(run.year), `최종 총점 ${number.format(run.score)}`)}
+          ${portrait(run.student, campus(run.year), `최종 점수 ${number.format(run.score)}${bonusLabel}`)}
           <section class="result-box"><h2>최종 성과</h2>${statsList(run.stats)}</section>
           <section class="result-box final-seal"><div class="final-crest" aria-hidden="true">U</div><h2>달성 엔딩</h2>
             <strong>${tier.title}</strong><span>${status}</span></section>
@@ -203,8 +231,12 @@ export function createResultsScreens(root, {home, retry}) {
   }
 
   function showRanking(records, back = home) {
-    const rows = rankedResults(records);
-    const name = row => row.run ? `플레이 #${row.run}` : '이전 최고 기록';
+    const {top: rows, latest, rank} = leaderboard(records);
+    const name = row => {
+      const label = document.createElement('span');
+      label.textContent = cleanName(row.nickname) || '익명';
+      return label.innerHTML;
+    };
     const ending = row => row.ending ? tierForEnding(row.ending).title : '—';
     render('ranking', 'hall', campus(1), `
       <article class="hall-paper">
@@ -216,16 +248,21 @@ export function createResultsScreens(root, {home, retry}) {
           <div class="hall-avatar" aria-hidden="true">${row.student ? `<img src="${studentArt(row.student)}" alt="">` : 'U'}</div>
           <b>${name(row)}</b><strong>${number.format(row.score)}</strong><small>${ending(row)}</small>
         </li>`).join('')}</ol>
-        <div class="hall-table-wrap"><table class="hall-table"><thead><tr><th scope="col">순위</th><th scope="col">기록</th><th scope="col">총점</th><th scope="col">최종 학년</th><th scope="col">달성 엔딩</th></tr></thead>
+        <div class="hall-table-wrap"><table class="hall-table"><thead><tr><th scope="col">순위</th><th scope="col">이름</th><th scope="col">점수</th><th scope="col">최종 학년</th><th scope="col">달성 엔딩</th></tr></thead>
           <tbody>${rows.map((row, index) => `<tr><td>${index+1}</td><td>${name(row)}</td><td>${number.format(row.score)}</td>
             <td>${row.year ? row.year + '학년' + (row.graduated ? ' · 졸업' : '') : '—'}</td><td>${ending(row)}</td></tr>`).join('')}</tbody>
-        </table></div>` : '<p class="hall-empty">아직 저장된 플레이 기록이 없습니다. 한 판을 마치면 여기에 기록됩니다.</p>'}
-        <footer class="result-actions">${button('archiveBack', '돌아가기', true)}</footer>
-      </article>`, {archiveBack: back}, back);
+        </table></div>
+        ${latest ? `<section class="hall-own"><b>내 기록 · ${rank}위</b><span>${name(latest)}</span>
+          <strong>${number.format(latest.score)}점</strong><span>${ending(latest)}</span></section>` : ''}` : '<p class="hall-empty">아직 저장된 플레이 기록이 없습니다. 한 판을 마치면 여기에 기록됩니다.</p>'}
+        <footer class="result-actions">${button('rankCollection', '엔딩 컬렉션')}${button('archiveBack', '돌아가기', true)}</footer>
+      </article>`, {
+        rankCollection: () => showCollection(records, () => showRanking(records, back)),
+        archiveBack: back,
+      }, back);
   }
 
   return {
-    showYear, showEnding, showFinal, showCollection, showRanking,
+    showYear, showRegistration, showEnding, showFinal, showCollection, showRanking,
     visible: () => !root.hidden,
     back: () => previous?.(),
     hide() { root.hidden = true; },
