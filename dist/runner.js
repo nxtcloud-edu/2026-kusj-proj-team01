@@ -5,7 +5,7 @@ import {createIllustratedCampus} from './illustrated-campus.js';
 import {staticCameraHeight, staticComposition} from './static-campus-scenery.js';
 import {campusComparisonLink, createHybridCampus, hybridComparisonRandom} from './hybrid-campus.js';
 import {createSimpleCampus} from './simple-campus.js';
-import {speed, hit, collect, dodge, clamp, HIT_GAP} from './core.js';
+import {speed, hit, collect, dodge, clamp, HIT_GAP, ITEM_SCORE} from './core.js';
 import {getScenario} from './scenarios.js';
 // 러닝 규칙(판정·줄 생성·수직 이동)은 runner-rules.js, 장애물 정의는 obstacles.js, 모델은 props.js,
 // 자세는 anim.js, 효과는 fx.js, 선택 연동 아이템은 items.js에 있다. 이 파일은 3D 장면과 연결을 맡는다.
@@ -16,6 +16,9 @@ import {LEGACY_KIND} from './obstacles.js';
 import {advancePhase,leanFromVelocity,poseState,playerPose,chasePose,landingSquash,applyPose} from './anim.js';
 import {createFx} from './fx.js';
 import {createItemTracker,createChoiceObserver,onItemCollected,ITEM_COLOR} from './items.js';
+import {loadDefaultCollectible} from './seasonal-collectibles.js';
+import {COLLECTIBLE_MODELS, ITEM_WEIGHTS, pickCollectible, collectibleModelTemplate, collectibleModelStatus, loadCollectibleModel} from './collectible-models.js';
+import {createItemTestPanel, readItemTest} from './item-test.js';
 
 export const runnerKeyActions = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -29,13 +32,15 @@ const DIVE_SPEED = 22;                 // 공중에서 아래 키: 급강하 속
 const DECK_BOOST_SECONDS = 2.2;        // 고가 데크 완주 보상 가속
 const START_CLEAR_SECONDS = 3;         // 시작 후 이 시간 동안은 장애물·코인이 플레이어에게 닿지 않는다
 
-export function createRunner(container, {onAction, sfx, toast}) {
+export function createRunner(container, {onAction, sfx, toast, pickup}) {
   let lane = 0, laneX = 0, jumpTime = 0, slideTime = 0;
   let worldTime = 0, items = [], spawnTime = 0, shake = 0;
   let vs = newVertical(), deckRun = false;   // 수직 상태(점프·낙하·데크 높이), 고가 데크를 타고 달리는 중인지
 
   // Lightweight, original low-poly campus. All geometry is generated locally.
   const campusQuery=new URLSearchParams(location.search);
+  const itemTest = readItemTest(campusQuery);
+  const testPanel = itemTest ? createItemTestPanel(itemTest) : null;
   const campusMode=campusQuery.get('campus') ?? 'simple';
   const simpleBackground=campusQuery.get('simpleBackground');
   const previewSeason=simpleBackground==='autumn'?3:['summer','summer-far','summer-layered','summer-shared'].includes(simpleBackground)?2:null;
@@ -110,14 +115,31 @@ export function createRunner(container, {onAction, sfx, toast}) {
   const baseSpeedOf=year=>speed({year,fatigue:0,slow:0,boost:0});
 
   // ---- 아이템(코인·장애물·특수 구간) ----
-  // 코인은 여기서, 장애물 모델은 props.js에서 만든다. 풀 key는 코인이면 'coin', 장애물이면 kind.
+  const legacyCollectibles = campusQuery.get('collectible') === 'legacy';
+  if (itemTest) itemTest.ids.forEach(loadCollectibleModel);
+  else if (!legacyCollectibles) loadDefaultCollectible();
+  const readyKey = (id, fallback) => collectibleModelTemplate(id) ? id : fallback;
+  const defaultCollectible = () => legacyCollectibles ? 'coin' : readyKey('star-point', 'coin');
+  const choiceKey = (group, modelId) => legacyCollectibles ? `item_${group}` : readyKey(modelId, `item_${group}`);
+  let testRowZ = 0, testRowIndex = 0;
+
+  // 외형별로 풀을 공유한다. 모델 복제본은 원본의 지오메트리와 재질을 재사용한다.
   const coinGeo=new THREE.TorusGeometry(.29,.09,6,12);const coinMat=new THREE.MeshStandardMaterial({color:0xffda55,metalness:.45,roughness:.28});
-  function buildItemGroup(key){if(key!=='coin')return buildProp(key);const g=new THREE.Group();g.userData.poolKey=key;const ring=new THREE.Mesh(coinGeo,coinMat);ring.position.y=1.1;g.add(ring);const star=box(g,0,1.1,0,.25,.25,.08,0xffec8d);star.rotation.z=Math.PI/4;return g;}
+  function buildItemGroup(key){const model=collectibleModelTemplate(key);if(model)return model.clone();if(key!=='coin')return buildProp(key);const g=new THREE.Group();g.userData.poolKey=key;const ring=new THREE.Mesh(coinGeo,coinMat);ring.position.y=1.1;g.add(ring);const star=box(g,0,1.1,0,.25,.25,.08,0xffec8d);star.rotation.z=Math.PI/4;return g;}
   // 같은 종류의 아이템 그룹을 재사용한다. 지오메트리·재질은 모듈 전체에서 공유하므로 반납 시 dispose하지 않는다.
   const itemPool=createObjectPool({create:buildItemGroup,maxFree:48,reset:g=>{g.visible=true;g.position.set(0,0,0);g.rotation.set(0,0,0);if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.set(0,0,0);}});
   // opts: { baseY(놓인 높이), air(공중 코인), move(가로 이동), item(선택 연동 아이템) }.
   // 'mover'는 기존 팀의 좌우로 움직이는 장애물(책 더미 모양)이다.
-  function spawnItem(type,l,z,kind,opts={}){const key=type==='coin'?(opts.item?`item_${opts.item}`:'coin'):type==='mover'?'bookpile':(kind||LEGACY_KIND[type]);const g=itemPool.acquire(key);const baseY=opts.baseY||0;g.position.set(laneToX(l),baseY,z);const it={type,kind:type==='coin'||type==='mover'?undefined:key,lane:l,g,done:false,height:ITEM_HEIGHT[type],baseY,air:!!opts.air,removeZ:type==='deck'?REMOVE_Z+DECK.length/2:REMOVE_Z};if(opts.move){it.move=opts.move;g.position.x=moverX(it.move,laneToX(l),z);g.rotation.y=it.move.x0>laneToX(l)?Math.PI:0;}if(type==='mover')it.t=Math.random()*Math.PI*2;if(opts.item)it.item=opts.item;scene.add(g);items.push(it);return g;}
+  function spawnItem(type,l,z,kind,opts={}){
+    const modelId = type === 'coin' ? opts.testId || pickCollectible(opts.item) : undefined;
+    const key = type === 'coin'
+      ? opts.testId ? readyKey(modelId, 'coin') : opts.item ? choiceKey(opts.item, modelId) : defaultCollectible()
+      : type === 'mover' ? 'bookpile' : kind || LEGACY_KIND[type];
+    const g=itemPool.acquire(key);const baseY=opts.baseY||0;g.position.set(laneToX(l),baseY,z);const it={type,kind:type==='coin'||type==='mover'?undefined:key,lane:l,g,done:false,height:ITEM_HEIGHT[type],baseY,air:!!opts.air,removeZ:type==='deck'?REMOVE_Z+DECK.length/2:REMOVE_Z};if(opts.move){it.move=opts.move;g.position.x=moverX(it.move,laneToX(l),z);g.rotation.y=it.move.x0>laneToX(l)?Math.PI:0;}if(type==='mover')it.t=Math.random()*Math.PI*2;if(opts.item)it.item=opts.item;
+    if (modelId) it.modelId = modelId;
+    if (opts.testId) it.testId = opts.testId;
+    scene.add(g);items.push(it);return g;
+  }
   const deckList=()=>{const out=[];for(const it of items)if(it.type==='deck')out.push({lane:it.lane,z:it.g.position.z});return out;};
   function releaseItem(it){scene.remove(it.g);itemPool.release(it.g);}
   function clearItems(){for(const it of items)releaseItem(it);items=[];}
@@ -125,11 +147,55 @@ export function createRunner(container, {onAction, sfx, toast}) {
 
   // ---- 선택 연동 아이템(items.js) ----
   // game.js는 선택 결과를 러너에 알리지 않으므로, 선택 화면의 시나리오와 선택 기록(state.history)으로 고른 선택지를 찾는다(items.js createChoiceObserver).
-  const itemTracker=createItemTracker(),choiceObserver=createChoiceObserver(getScenario);let shownItem=null;
-  function observeChoice(state){const choice=choiceObserver.observe(state);if(choice)itemTracker.onChoice(choice,state.elapsed);}
+  const itemTracker=createItemTracker(),choiceObserver=createChoiceObserver(getScenario);
+  function observeChoice(state){
+    const choice=choiceObserver.observe(state);
+    if (!choice) return;
+    const id=itemTracker.onChoice(choice,state.elapsed);
+    if (id && !legacyCollectibles) Object.keys(ITEM_WEIGHTS[id]).forEach(loadCollectibleModel);
+  }
   // 선택이 바뀌거나 효과 시간이 끝나면, 이미 깔린 미획득 코인도 같은 위치·높이 그대로 새 외형으로 바꾼다(판정·획득 여부·배치는 변하지 않는다).
-  function syncItems(state){const id=itemTracker.current(state.elapsed);if(id===shownItem)return;shownItem=id;const key=id?`item_${id}`:'coin';
-    for(const it of items){if(it.type!=='coin'||it.done||(it.item||null)===id)continue;const old=it.g,g=itemPool.acquire(key);g.position.copy(old.position);g.rotation.copy(old.rotation);g.visible=true;scene.add(g);releaseItem({g:old});it.g=g;if(id)it.item=id;else delete it.item;}}
+  function replaceVisual(it, key) {
+    if (it.g.userData.poolKey === key) return;
+    const old = it.g, g = itemPool.acquire(key);
+    g.position.copy(old.position);
+    g.rotation.copy(old.rotation);
+    scene.add(g);
+    releaseItem({g:old});
+    it.g=g;
+  }
+
+  function syncItems(state) {
+    if (itemTest) {
+      for (const it of items) if (!it.done) replaceVisual(it, readyKey(it.testId, 'coin'));
+      return;
+    }
+    const id = itemTracker.current(state.elapsed);
+    const base = defaultCollectible();
+    for (const it of items) {
+      if (it.type !== 'coin' || it.done) continue;
+      // 분류가 바뀔 때만 다시 뽑는다. 비동기 로딩 중에도 획득 ID는 고정한다.
+      if ((it.item ?? null) !== id) {
+        it.modelId = pickCollectible(id);
+        if (id) it.item = id;
+        else delete it.item;
+      }
+      replaceVisual(it, id ? choiceKey(id, it.modelId) : base);
+    }
+  }
+
+  function fillTestRows() {
+    while (testRowZ >= -63) {
+      // Rotate shorter category rows so an item can be seen in each lane over time.
+      const offset = itemTest.ids.length % 3 === 0 ? testRowIndex % 3 : 0;
+      for (let column = 0; column < 3; column++) {
+        const testId = itemTest.ids[(testRowIndex * 3 + column) % itemTest.ids.length];
+        spawnItem('coin', (column + offset) % 3 - 1, testRowZ, undefined, {testId});
+      }
+      testRowIndex++;
+      testRowZ -= 11;
+    }
+  }
 
   function spawnPlan(plan,state){
     const itemId=itemTracker.current(state.elapsed);if(itemId)for(const p of [...plan,...(plan.extras||[])])if(p.type==='coin')p.item=itemId;   // 마지막 선택에 맞는 아이템으로 지상·공중·데크 코인을 모두 바꾼다(판정은 코인과 같다)
@@ -182,11 +248,17 @@ export function createRunner(container, {onAction, sfx, toast}) {
   }
 
   // 재시작: 아이템·줄 생성기·수직 상태·연출·갈림길·선택 아이템을 모두 처음 상태로 되돌린다.
-  function reset(){springCampus?.reset();hybrid?.reset();characters.reset();player.g.position.z=PLAYER_Z;professor.g.position.set(-.9,0,6);clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;pursuit=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;itemTracker.reset();shownItem=null;choiceObserver.reset();prefillRows();}
+  function reset(){springCampus?.reset();hybrid?.reset();characters.reset();player.g.position.z=PLAYER_Z;professor.g.position.set(-.9,0,6);clearItems();rowPlanner.reset();lane=0;laneX=0;jumpTime=0;slideTime=0;shake=0;player.g.position.y=0;vs=newVertical();deckRun=false;hitLunge=0;landT=0;profZ=6;catchT=0;pursuit=0;player.g.position.x=0;player.g.rotation.set(0,0,0);player.g.scale.set(1,1,1);professor.g.rotation.set(0,0,0);professor.g.scale.set(1,1,1);fx.reset();camera.zoom=1;itemTracker.reset();choiceObserver.reset();prefillRows();}
 
   // 시작 화면에 미리 깔아 두는 줄. 고정 배치 대신 평소와 같은 줄 생성기로 무작위 줄을 만든다.
   // 첫 줄은 1학년 기본 속도로 START_CLEAR_SECONDS초 뒤에 플레이어에 닿는 위치부터, 생성 위치(SPAWN_Z)까지 평소 줄 간격으로 놓는다.
   function prefillRows(){
+    if (itemTest) {
+      testRowZ = -7;
+      testRowIndex = 0;
+      fillTestRows();
+      return;
+    }
     const start={year:1,elapsed:0,mode:'running'},spacing=rowSpacing(1);
     let z=PLAYER_Z-START_CLEAR_SECONDS*baseSpeedOf(1);
     for(;z>=SPAWN_Z;z-=spacing){const from=items.length;spawnRow(start);for(let i=from;i<items.length;i++)items[i].g.position.z+=z-SPAWN_Z;}
@@ -205,10 +277,16 @@ export function createRunner(container, {onAction, sfx, toast}) {
 
   // 한 프레임 진행. 반환값 true = 추격 거리 0(붙잡힘). game.js가 finish(true)를 호출한다.
   function step(state,dt){
-    syncItems(state);const runSpeed=speed(state);worldTime+=dt*runSpeed;spawnTime-=spawnProgress(dt,runSpeed,state.year);if(spawnTime<=0){const lone=spawnRow(state);spawnTime=spawnInterval(state.year)+(lone?.45:0);}
+    syncItems(state);
+    const runSpeed=speed(state);
+    worldTime+=dt*runSpeed;
+    if (!itemTest) {
+      spawnTime-=spawnProgress(dt,runSpeed,state.year);
+      if(spawnTime<=0){const lone=spawnRow(state);spawnTime=spawnInterval(state.year)+(lone?.45:0);}
+    }
     const laneXNext=THREE.MathUtils.damp(laneX,laneToX(lane),LANE_DAMP,dt);
     // 1) 아이템 이동 (코인 회전, 자전거·카트의 가로 이동과 바퀴 회전, 팀의 mover 좌우 이동)
-    for(const it of items){it.zPrev=it.g.position.z;it.g.position.z+=runSpeed*dt;if(it.type==='coin'){it.g.rotation.y+=dt*3.5;it.g.position.y=(it.baseY||0)+Math.sin(worldTime*.07+it.g.position.z)*.08;}
+    for(const it of items){it.zPrev=it.g.position.z;it.g.position.z+=runSpeed*dt;if(it.type==='coin'){if(!itemTest)it.g.rotation.y+=dt*3.5;it.g.position.y=(it.baseY||0)+Math.sin(worldTime*.07+it.g.position.z)*.08;}
       if(it.type==='mover'){it.t+=dt*2.3;it.g.position.x=Math.sin(it.t)*LANE_WIDTH;}
       if(it.move){const nx=moverX(it.move,laneToX(it.lane),it.g.position.z),dx=nx-it.g.position.x;it.g.position.x=nx;const wheels=it.g.userData.wheels;if(wheels&&dx)for(const w of wheels)w.rotation.z+=wheelDelta(dx,it.move.wheelR);}}
     // 2) 수직 이동: 데크 높이를 따라 오르내리고, 점프·낙하·착지를 처리한다
@@ -227,12 +305,30 @@ export function createRunner(container, {onAction, sfx, toast}) {
         if(!it.done&&it.zPrev<=HIT_WINDOW_FRONT&&it.g.position.z>=HIT_WINDOW_BACK){it.done=true;if(Math.abs(laneXNext-it.g.position.x)<1.2){if(hit(state)){shake=.35;hitLunge=1;characters.impact();fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}}else dodge(state);}
         continue;}
       const swept=sweepItem(it,it.zPrev,it.g.position.z,motion),result=swept.outcome;
-      if(result==='collect'){collect(state);sfx('coin');it.g.visible=false;fx.itemBurst(it.g.position.x,it.g.position.y+1.1,PLAYER_Z,runSpeed,it.item?ITEM_COLOR[it.item]:0xffd45a,it.item?16:10);if(it.item)onItemCollected(it.item,state);if(it.air)state.score+=AIR_COIN_BONUS;}   // 공중 코인은 점수 보너스
+      if (itemTest) {
+        if (result === 'collect') it.g.visible = false;
+        continue;
+      }
+      if(result==='collect'){
+        const changes = collect(state, it.modelId);
+        const bonus = it.air ? AIR_COIN_BONUS : 0;
+        state.score += bonus;
+        sfx('coin');
+        it.g.visible=false;
+        fx.itemBurst(it.g.position.x,it.g.position.y+1.1,PLAYER_Z,runSpeed,it.item?ITEM_COLOR[it.item]:0xffd45a,it.item?16:10);
+        if(it.item)onItemCollected(it.item,state,{modelId:it.modelId});
+        pickup?.(state, COLLECTIBLE_MODELS[it.modelId].name, ITEM_SCORE + bonus, changes);
+      }
       else if(result==='avoid'){if(swept.threatened)dodge(state);}   // 멀리 떨어진 레인을 그냥 지나간 장애물은 회피 보상이 없다. 연속 회피 가속은 팀의 부스터 게이지 규칙(core.js)을 따른다
       else if(result==='hit'&&hit(state)){shake=.35;hitLunge=1;characters.impact();fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}
-      else if(result==='launch'){vs=padJump(vs,runSpeed);slideTime=0;jumpTime=vs.jumpTime;sfx('jump');shake=Math.max(shake,.1);toast('점프대! 공중 코인을 모아요');}
+      else if(result==='launch'){vs=padJump(vs,runSpeed);slideTime=0;jumpTime=vs.jumpTime;sfx('jump');shake=Math.max(shake,.1);toast('점프대! 공중 아이템을 모아요');}
     }
     for(let i=items.length-1;i>=0;i--)if(items[i].g.position.z>(items[i].removeZ||REMOVE_Z)){releaseItem(items[i]);items.splice(i,1);}
+    if (itemTest) {
+      testRowZ += runSpeed * dt;
+      fillTestRows();
+      return false;
+    }
     return state.gap<=0;
   }
 
@@ -258,7 +354,7 @@ export function createRunner(container, {onAction, sfx, toast}) {
       const target = 1 - THREE.MathUtils.smoothstep(gapNow, 4.6, 5.6);
       pursuit = THREE.MathUtils.damp(pursuit, target, 5, dt);
     } else if (playingCatch) pursuit = 1;
-    const showProfessor = pursuit > .005;
+    const showProfessor = !itemTest && pursuit > .005;
     characters.setPursuit(pursuit);
     professor.shadow.material.opacity = .23 * pursuit;
     professor.g.visible = showProfessor;
@@ -277,9 +373,12 @@ export function createRunner(container, {onAction, sfx, toast}) {
       profZ = THREE.MathUtils.damp(profZ, chaseDepth - hitLunge * .25, 6, dt);
       professor.g.position.z = profZ;
       professor.g.position.y=supportHeight(professor.g.position.x,profZ,decksNow);   // 교수님도 경사로와 데크를 따라 달린다
-      characters.running(dt,{ratio:sr,closeness,lean,pose:pstate,vertical:vs,landed:landT>0});
+      characters.running(dt,{ratio:sr,closeness,lean,pose:pstate,slideTime,vertical:vs,landed:landT>0});
 
-      if(running&&vs.jumpTime===0&&vs.y-supNow<.05){if(pstate==='run')fx.runDust(laneX,supNow,PLAYER_Z,flow,sr,dt,fxState);if(pstate==='slide')fx.slideSparks(laneX,supNow,PLAYER_Z,flow,dt,fxState);}}
+      if(running&&vs.jumpTime===0&&vs.y-supNow<.05){
+        if(pstate==='run')fx.runDust(laneX,supNow,PLAYER_Z,flow,sr,dt,fxState);
+        if(pstate==='slide'&&!characters.slideInterrupted())fx.slideSparks(laneX,supNow,PLAYER_Z,flow,dt,fxState);
+      }}
     else if(playingCatch&&characters.catchFrame(dt)){
       catchFinished=characters.catchDone();
 
@@ -310,6 +409,7 @@ export function createRunner(container, {onAction, sfx, toast}) {
     hybrid?.render(dt*visualSpeed,null,intro?1:state.year,
       campusQuery.get('debug')==='1'?[player.g.position,professor.g.position,...items.map(item=>item.g.position)]:[]);
     updateProps(time);renderer.render(scene,camera);if(debugTools)debugTools.frame(time);
+    testPanel?.(mode, time, items, renderer.info.render.calls);
     return catchFinished;
   }
 
@@ -330,14 +430,24 @@ export function createRunner(container, {onAction, sfx, toast}) {
 
   // 개발용 성능·히트박스 표시: URL에 ?debug=1이 있을 때만 debug.js를 불러온다.
   let debugTools=null;
-  if(new URLSearchParams(location.search).get('debug')==='1')import('./debug.js').then(m=>{debugTools=m.createDebugTools({renderer,scene,player,spawnItem,clearItems,forceFeature:name=>rowPlanner.force(name),hooks:{setLane:l=>{lane=l;}},getItems:()=>items,getStats:()=>({items:items.length,mode:lastMode,pool:itemPool.stats(),signTextures:signMaterials.size,signGeometries:signGeometries.size,props:propStats()})});}).catch(e=>console.warn('debug.js를 불러오지 못했습니다.',e));
+  if(!itemTest && campusQuery.get('debug')==='1')import('./debug.js').then(m=>{debugTools=m.createDebugTools({renderer,scene,player,spawnItem,clearItems,forceFeature:name=>rowPlanner.force(name),hooks:{setLane:l=>{lane=l;}},getItems:()=>items,getStats:()=>({items:items.length,mode:lastMode,pool:itemPool.stats(),signTextures:signMaterials.size,signGeometries:signGeometries.size,props:propStats()})});}).catch(e=>console.warn('debug.js를 불러오지 못했습니다.',e));
 
   function snapshot() {
     return {
       lane, jumpTime, slideTime, y: vs.y,
       characters: characters.snapshot(),
       campus: hybrid?.snapshot() ?? springCampus?.snapshot() ?? {status:'legacy',active:false},
-      items: items.map(item => ({type: item.type, kind: item.kind, lane: item.lane, x: item.g.position.x, z: item.g.position.z, done: item.done})),
+      items: items.map(item => ({type: item.type, kind: item.kind, lane: item.lane, x: item.g.position.x, z: item.g.position.z, done: item.done,
+        ...(item.type === 'coin' && {modelId: item.modelId, visual: item.g.userData.poolKey})})),
+      ...(itemTest && {itemTest: {
+        category: itemTest.category,
+        drawCalls: renderer.info.render.calls,
+        professorVisible: professor.g.visible,
+        rows: testRowIndex,
+        models: Object.fromEntries(itemTest.ids.map(id => [id, collectibleModelStatus(id)])),
+        items: items.map(it => ({id: it.testId, visual: it.g.userData.poolKey, lane: it.lane,
+          x: it.g.position.x, z: it.g.position.z, done: it.done})),
+      }}),
     };
   }
 

@@ -1,5 +1,7 @@
 ﻿import * as THREE from './vendor/three.module.js';
 
+import {SLIDE_DURATION} from './runner-rules.js';
+
 const assets = {
   student: {file: 'student-1024.glb', clips: {run: 'Running', settle: 'Walking', jump: 'Jump_Over_Obstacle_2', hit: 'Hit_in_Back_While_Running'}},
   professor: {file: 'professor-1024.glb', clips: {run: 'Running', reach: 'Touch_and_Run', stop: 'Sprint_and_Sudden_Stop'}},
@@ -57,6 +59,25 @@ function sample(actor, weights, times) {
     action.setEffectiveWeight(weights[name] ?? 0);
   }
   actor.mixer.update(0);
+}
+
+// Joint interpolation can push a shoe below the support plane between grounded poses.
+function createSlideContact(mesh, player) {
+  const point = new THREE.Vector3();
+  const shoes = [];
+  const position = mesh.geometry.attributes.position;
+  for (let i = 0; i < position.count; i += 3) {
+    if (position.getY(i) < .14) shoes.push(i);
+  }
+  return () => {
+    player.updateMatrixWorld(true);
+    let lift = 0;
+    for (const i of shoes) {
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+      lift = Math.max(lift, player.position.y - point.y);
+    }
+    return lift;
+  };
 }
 
 function gaitTracks(actor) {
@@ -207,6 +228,7 @@ export function createCharacterVisuals(player, professor) {
   player.hips.add(fallbackAccessories);
   const loadingStarted = performance.now();
   let run = 0, chase = 0, hit = 0, jumpWeight = 0, previousJump = 0;
+  let slideClock = 0, slideInterrupted = false, slideContact;
   let sequence, pending = [];
   const offset = new THREE.Quaternion();
   const euler = new THREE.Euler();
@@ -247,10 +269,23 @@ export function createCharacterVisuals(player, professor) {
       knees: [student.bone('LeftLeg'), student.bone('RightLeg')],
     };
     applyStudentAppearance = createStudentAppearance(student.model, joints.spine);
+    slideContact = createSlideContact(student.model.getObjectByName('char1'), player.g);
     setStudent(studentId);
     gait = gaitTracks(teacher);
     status = 'ready';
     readyMs = performance.now() - loadingStarted;
+    // Optional animation only. Keep the original student's skin and mixer.
+    loader.loadAsync(new URL('./assets/characters/student-slide.glb', import.meta.url).href)
+      .then(({animations}) => {
+        const clip = THREE.AnimationClip.findByName(animations, 'slide_right');
+        const targets = new Set(student.actions.run.getClip().tracks.map(t => t.name));
+        if (!clip?.validate() || clip.duration <= 0 || clip.tracks.length !== targets.size ||
+            !clip.tracks.every(t => targets.delete(t.name))) throw Error('Incompatible slide tracks');
+        const action = student.mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
+        action.paused = true;
+        student.actions.slide = action.setEffectiveWeight(0).play();
+      })
+      .catch(error => console.warn('Campus Run slide fallback:', error));
   }).catch(fail);
 
   function restorePose() {
@@ -270,20 +305,28 @@ export function createCharacterVisuals(player, professor) {
   function reset() {
     restorePose();
     sequence = undefined;
-    run = chase = hit = jumpWeight = previousJump = 0;
+    run = chase = hit = jumpWeight = previousJump = slideClock = 0;
+    slideInterrupted = false;
     showModels(false, false);
   }
 
-  function running(dt, {ratio, closeness, lean, pose, vertical, landed}) {
+  function running(dt, {ratio, closeness, lean, pose, slideTime, vertical, landed}) {
     if (status !== 'ready') return;
     try {
       restorePose();
       const sliding = pose === 'slide';
-      showModels(!sliding, true);
+      const hasSlide = !!student.actions.slide;
+      const elapsed = SLIDE_DURATION - slideTime;
+      if (!sliding || (elapsed <= dt + .00001 && hit < .58)) slideInterrupted = false;
+      // Repeated input extends the timer. Ease back into the low pose without standing up.
+      slideClock = sliding && hasSlide && !slideInterrupted
+        ? Math.max(elapsed, slideClock - dt * 2) : 0;
+      const slide = smooth(slideClock / .12) * smooth((SLIDE_DURATION - slideClock) / .13);
+      showModels(!sliding || hasSlide, true);
       // The runner owns all translations; these rotations are visual only.
       const air = ['rise', 'fall', 'superRise', 'superFall', 'drop'].includes(pose);
-      if (!sliding) {
-        player.g.rotation.set(air ? -.05 : -.08, lean.yaw, lean.roll);
+      if (!sliding || hasSlide) {
+        player.g.rotation.set(air ? -.05 : -.08 * (1 - slide), lean.yaw, lean.roll * (1 - slide));
         player.g.scale.set(1, 1, 1);
       }
       professor.g.rotation.set(-closeness * .12, 0, 0);
@@ -296,10 +339,16 @@ export function createCharacterVisuals(player, professor) {
       else if (air) previousJump = Math.max(previousJump, jumpDuration * .72);
       jumpWeight = THREE.MathUtils.damp(jumpWeight, air ? 1 : 0, landed ? 21 : 17, dt);
       const bump = hit > 0 ? Math.min(smooth((.58 - hit) / .08), smooth(hit / .15)) : 0;
-      sample(student, {run: (1 - jumpWeight) * (1 - bump), jump: jumpWeight * (1 - bump), hit: bump}, {
+      const free = (1 - bump) * (1 - slide);
+      sample(student, {run: (1 - jumpWeight) * free, jump: jumpWeight * free, hit: bump, slide: slide * (1 - bump)}, {
+        slide: hasSlide ? duration(student, 'slide') * slideClock / SLIDE_DURATION : 0,
         run: loop(student, run), jump: previousJump, hit: .12 + (.58 - hit) * 1.4,
       });
       sample(teacher, {run: 1}, {run: loop(teacher, chase)});
+      if (slide > 0 && slide < 1 && !bump) {
+        preserve(student.model.position);
+        student.model.position.y += slideContact();
+      }
     } catch (error) {
       fail(error);
     }
@@ -401,7 +450,8 @@ export function createCharacterVisuals(player, professor) {
 
   return {
     reset, running, startCatch, catchFrame, setStudent,
-    impact: () => { hit = .58; },
+    impact: () => { hit = .58; slideInterrupted = true; },
+    slideInterrupted: () => slideInterrupted,
     catchDone: () => sequence?.done === true,
     setPursuit,
     snapshot: () => ({status, readyMs, student: studentId, catchTime: sequence?.time, contactAt: sequence?.contact, contactError: sequence?.error}),

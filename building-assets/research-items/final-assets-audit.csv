@@ -1,0 +1,18 @@
+﻿아이템명,GLB 경로,삼각형,메시,재질,바이트,드로콜,정면 최장 변,원점 정렬
+별 포인트,dist/assets/collectibles/star-point.glb,700,1,1,59400,1,0.964091,GLB Y +0.04615; runtime pivot corrected
+전공책,dist/assets/collectibles/academic/textbook.glb,886,1,1,61576,1,0.97,yes
+시험 족보,dist/assets/collectibles/academic/visibility/exam_notes.glb,1868,1,1,85620,1,0.97,yes
+자격증,dist/assets/collectibles/academic/certificate.glb,1014,1,1,60692,1,0.97,yes
+베개,dist/assets/collectibles/rest/pillow.glb,1398,1,1,38572,1,0.97,yes
+헤드폰,dist/assets/collectibles/rest/headphones.glb,1832,1,1,69204,1,0.97,yes
+에너지 드링크,dist/assets/collectibles/rest/energy_drink.glb,1726,1,1,82932,1,0.97,yes
+술병,dist/assets/collectibles/social/alcohol_bottle.glb,1788,1,1,90548,1,0.97,yes
+친구의 메시지,dist/assets/collectibles/social/friend_message.glb,1128,1,1,37472,1,0.97,yes
+지폐 묶음,dist/assets/collectibles/economy/cash_bundle.glb,1264,1,1,78396,1,0.97,yes
+장학금,dist/assets/collectibles/economy/scholarship.glb,1514,1,1,85796,1,0.97,yes
+이력서,dist/assets/collectibles/academic/visibility/resume.glb,596,1,1,38444,1,0.97,yes
+트로피,dist/assets/collectibles/career/trophy.glb,1790,1,1,68368,1,0.97,yes
+서류가방,dist/assets/collectibles/career/briefcase.glb,1730,1,1,108188,1,0.97,yes
+연구논문,dist/assets/collectibles/academic/visibility/research_paper.glb,1418,1,1,99268,1,0.97,yes
+연구용 노트북,dist/assets/collectibles/research/laptop.glb,1568,1,1,105480,1,0.97,yes
+합계,,22220,,,1169956
