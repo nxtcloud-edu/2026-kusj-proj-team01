@@ -20,7 +20,7 @@ function year1Events(s,base){
  festival:{title:'축제날',text:'축제날이다!! 근데 내일이 시험인데…?',choices:[opt('첫 대학 축제니까 후회 없이 놀아본다','피로도 감소 · 지출 · 학점 하락',[out('즐거웠던 축제, 아쉬운 학점','동기들과 친해져서 학교생활은 즐거워졌지만 학점이…',{gpa:-.25,fatigue:-15,money:-8,interest:-4,gap:2})],'party'),opt('그래도 시험인데 축제는 다음에 간다','학점 상승 · 피로도 소폭 증가',[out('첫 중간고사, 좀 잘 본 것 같기도?','축제를 참고 공부한 보람이 있었습니다.',{gpa:.3,spec:2,fatigue:8,interest:5})])]},
  meeting:{title:'과팅 제안',text:`친구가 과팅을 제안했다!! 뭐?! 상대방이 ${s.student==='girl'?'차은우':'카리나'} 닮았다고?!`,choices:[opt('거절하고 쓸쓸히 도서관으로 간다','학점 소폭 상승 · 피로도 소폭 증가',[out('쓸쓸한 도서관','공부는 했지만, 친구들이 사이좋게 사진 찍어 올린 스토리를 보고 말았습니다.',{gpa:.15,fatigue:5,interest:3})]),opt('인생 첫 과팅 제안을 받는다','재산 크게 감소 · 피로도 증가',[out('첫 과팅의 대가','첫 과팅에 신나서 옷을 사는 데 돈을 너무 많이 써버렸네…',{money:-20,fatigue:10,interest:-4,gap:2})])]},
  senior:{title:'선배님의 술 한잔',text:'개강파티 때 친해진 선배님이 술을 사주신다고 연락이 왔다!!',choices:[opt('선배님 감사합니다 ♡','학점 상승 · 피로도 소폭 감소 · 교수 관심 소폭 상승',[out('선배님의 성적 꿀팁','선배님한테 성적 꿀팁을 얻었다!',{gpa:.25,fatigue:-5,interest:2})],'party'),opt('정중히 거절한다','학점 소폭 하락 · 교수 관심 상승',[out('아싸가 되었다ㅜㅜ','선배님의 제안을 거절했더니 과에서 아싸가 되어 버렸습니다.',{gpa:-.15,fatigue:3,interest:8})])]},
- vacation:{title:'방학을 어떻게 보내지?',text:'여유로운 첫 방학. 돈을 벌며 놀러 다닐 수도, 작은 프로젝트를 시작할 수도 있습니다.',choices:[opt('알바하면서 놀러다닌다','재산 증가 · 피로도 소폭 증가 · 교수 관심 소폭 상승',[out('방학 동안 그냥 놀아버렸네,,','알바로 번 돈으로 신나게 놀러 다녔습니다.',{money:5,fatigue:6,interest:3,gap:1})]),opt('사이드 프로젝트에 도전한다','취업 스펙 상승 · 지출 · 피로도 증가 · 잠시 감속',[out('나의 첫 포트폴리오','작지만 끝까지 완성한 경험이 생겼습니다.',{spec:13,money:-5,fatigue:12,slow:2,gap:1})])]}
+ vacation:{title:'방학을 어떻게 보내지?',text:'여유로운 첫 방학. 돈을 벌며 놀러 다닐 수도, 작은 프로젝트를 시작할 수도 있습니다.',choices:[opt('알바하면서 놀러다닌다','재산 증가 · 피로도 소폭 증가 · 교수 관심 소폭 상승',[out('방학 동안 그냥 놀아버렸네,,','알바로 번 돈으로 신나게 놀러 다녔습니다.',{money:5,fatigue:6,interest:3,gap:1})]),opt('사이드 프로젝트에 도전한다','취업 스펙 상승 · 지출 · 피로도 증가 · 잠시 감속',[out('나의 첫 포트폴리오','작지만 끝까지 완성한 경험이 생겼습니다.',{spec:13,money:-5,fatigue:12,slow:2,gap:1,flag:'sideProject'})])]}
  };
  const plan=(Array.isArray(s.year1Plan)&&s.year1Plan.length===4&&s.year1Plan.every(id=>all[id])?s.year1Plan:YEAR1_DEFAULT).slice();
  if(s.flags&&s.flags.partyAll)plan[2]='senior';
@@ -35,7 +35,7 @@ const registration=()=>({title:'수강신청 전날',text:'수강신청 전날, 
 // 2학년 마지막 자리: 이벤트가 나오는 순간 재산이 TRAVEL_MONEY 이상이면 방학 여행, 아니면 자격증 시험 접수가 나온다.
 export const TRAVEL_MONEY=60;
 function year2Events(s,[major,team,cert]){
- const fee={...cert,choices:[{...cert.choices[0],outcomes:cert.choices[0].outcomes.map(o=>({...o,delta:{...o.delta,money:-12}}))},cert.choices[1]]};
+ const fee={...cert,choices:[{...cert.choices[0],outcomes:cert.choices[0].outcomes.map((o,index)=>({...o,delta:{...o.delta,money:-12,...(index===0?{flag:'certificatePassed'}:{})}}))},cert.choices[1]]};
  const list=[major,team,s.money>=TRAVEL_MONEY?travel():fee];
  if(hasRegistration(s))list.splice(1,0,registration());
  return list;
@@ -103,8 +103,8 @@ const internRetry=s=>{
  choices:[
   researchChoice(seniorMeal?'교수님을 찾아가 학부연구생으로 참여해본다.':'학부연구생으로 참여해본다.'),
   opt('지난번 부족했던 점을 보완해 다른 기업 인턴에 지원한다.','합격 확률 85% · 스펙 상승 · 피로도 증가',[
-   out('인턴에 합격했다!','지난번 부족했던 점을 보완해서 다시 도전했더니 드디어 합격했다!',{spec:23,money:16,fatigue:14,interest:-9,boost:3,flag:'intern'}),
-   out('이번에도 아쉬운 불합격','이번에도 아쉽게 불합격했다,, 그래도 다음 기회를 준비해 보자!',{spec:6,fatigue:9,interest:-5,gap:1})
+   out('인턴에 합격했다!','지난번 부족했던 점을 보완해서 다시 도전했더니 드디어 합격했다!',{spec:23,money:16,fatigue:14,interest:-9,boost:3,flag:seniorMeal?['intern','seniorInternApplied']:'intern'}),
+   out('이번에도 아쉬운 불합격','이번에도 아쉽게 불합격했다,, 그래도 다음 기회를 준비해 보자!',{spec:6,fatigue:9,interest:-5,gap:1,...(seniorMeal?{flag:'seniorInternApplied'}:{})})
   ],'internRetry')
  ]
  };
@@ -138,7 +138,7 @@ const withdrawal=()=>({title:'수강 철회 기간',text:'수업을 들어 보�
  opt('끝까지 버텨본다','학점 상승 · 피로 증가',[out('끝까지 버텼다','어떻게든 학기를 버텼다. 제발 학점만 잘 주세요ㅜ',{gpa:.3,fatigue:15,interest:5})])
 ]});
 const examNotes=()=>({title:'동기들의 족보 공유',text:'동기가 선배에게 받은 시험 족보를 공유해 주겠다고 한다.',choices:[
- opt('족보를 믿고 공부한다','학점 상승 또는 하락',[out('족보 적중!','시험 문제가 족보에서 그대로 나왔다!',{gpa:.6,fatigue:-5}),out('예상 밖의 시험','교수님이 시험 문제를 전부 바꾸셨다…',{gpa:-.3,fatigue:10})],'examNotes'),
+ opt('족보를 믿고 조금 놀면서 공부한다','학점 상승 또는 하락',[out('족보 적중!','시험 문제가 족보에서 그대로 나왔다!',{gpa:.6,fatigue:-5}),out('예상 밖의 시험','교수님이 시험 문제를 전부 바꾸셨다…',{gpa:-.3,fatigue:10})],'examNotes'),
  opt('강의자료를 보며 공부한다','학점 상승 · 피로 증가',[out('정석대로 공부했다','역시 정직하게 공부한 보람이 있다.',{gpa:.3,fatigue:10,interest:5})])
 ]});
 const datingReality=()=>({title:'연애의 현실',text:'애인이 데이트하자고 한다. 그런데 내일이 전공 시험이다.',choices:[
@@ -147,7 +147,7 @@ const datingReality=()=>({title:'연애의 현실',text:'애인이 데이트하�
  opt('도서관에서 같이 공부한다','학점 상승 · 피로 회복 · 소액 지출',[out('도서관 데이트','공부도 하고 데이트도 했다! 이게 바로 캠퍼스 커플?',{gpa:.2,fatigue:-5,money:-3})])
 ]});
 const contest=()=>({title:'공모전 참가 제안',text:'친구가 함께 공모전에 참가하자고 제안했다. 수상하면 취업에 도움이 될 것 같다.',choices:[
- opt('공모전에 참가한다','스펙 상승 · 피로 증가',[out('공모전 대상!','우리가 대상을 받다니!! 이력서 한 줄 추가!',{spec:20,money:15,fatigue:20,interest:10}),out('뜻깊은 도전','수상은 못했지만 좋은 경험이었다.',{spec:8,fatigue:15,money:-5})],'contest'),
+ opt('공모전에 참가한다','스펙 상승 · 피로 증가',[out('공모전 대상!','우리가 대상을 받다니!! 이력서 한 줄 추가!',{spec:20,money:15,fatigue:20,interest:10,flag:'contestWinner'}),out('뜻깊은 도전','수상은 못했지만 좋은 경험이었다.',{spec:8,fatigue:15,money:-5})],'contest'),
  opt('이번에는 참여하지 않는다','학점 상승 · 피로 소폭 증가',[out('전공에 집중','그 시간에 전공 공부나 열심히 하자.',{gpa:.2,fatigue:5})])
 ]});
 const researchReality=()=>({title:'학부연구생의 현실',text:'금요일 저녁, 교수님에게 연락이 왔다. 주말까지 실험 결과를 정리해 달라고 하신다.',choices:[
@@ -181,12 +181,44 @@ const birthday=()=>({title:'친구의 생일',text:'친한 친구의 생일이�
  opt('그래도 친구에게 선물을 사준다','지출 · 피로 회복',[out('친구의 웃음','내 통장은 가벼워졌지만 친구가 좋아해서 다행이다.',{money:-15,fatigue:-10})]),
  opt('마음을 담아 편지를 써준다','피로 회복',[out('마음이 전해졌다','생각보다 친구가 감동받았다.',{fatigue:-5})])
 ]});
-const EXTRA_SCENARIOS={partTimeOffer,freshmanClub,sophomoreClub,clubRomance,withdrawal,examNotes,datingReality,contest,researchReality,internFirstDay,leaveConcern,graduationShortage,interviewConflict,livingSupport,birthday};
+const recommendationLetter=()=>({title:'교수님의 추천서',text:'지원하고 싶은 기업에서 교수님의 추천서를 요구한다. 교수님께 부탁드리면 또 대학원 이야기를 꺼내실 것 같은데…',choices:[
+ opt('교수님께 추천서를 부탁드린다','스펙 상승 · 교수 관심도 크게 상승',[out('추천서와 입학 원서','추천서는 받았는데 대학원 입학 원서도 같이 받았다…',{spec:15,interest:25,gap:-2})]),
+ opt('내 스펙으로 당당히 지원한다','스펙 상승 · 피로 증가 · 교수 관심도 감소',[out('나만의 길','교수님 도움 없이도 충분히 해낼 수 있다!',{spec:5,fatigue:8,interest:-5})])
+]});
+const graduationPhoto=()=>({title:'졸업사진 촬영',text:'정규직 전환에 성공하고 나니 벌써 졸업사진을 찍을 때가 됐다. 대학생활이 정말 끝나가는 것 같다.',choices:[
+ opt('마지막 추억을 남기러 간다','지출 · 피로와 교수 관심도 감소',[out('마지막 추억','새내기였던 게 엊그제 같은데 벌써 졸업이라니,,',{money:-10,fatigue:-20,interest:-5})]),
+ opt('사진은 됐고 취업 준비나 하자','지출 · 스펙 상승 · 피로 증가',[out('취업 준비는 계속된다','졸업사진 대신 이력서에 넣을 증명사진을 찍었다.',{money:-3,spec:8,fatigue:5})])
+]});
+const finalPersuasion=()=>({title:'교수님의 마지막 설득',text:'졸업을 앞두고 교수님이 마지막으로 면담을 요청하셨다. “정말 대학원 생각 없나? 자네를 위해 장학금까지 알아봤네.”',choices:[
+ opt('교수님의 말씀을 진지하게 들어본다','재산·학점 상승 · 교수 관심도 크게 상승',[out('마지막 유혹','듣다 보니 대학원도 괜찮을 것 같은데… 정신 차려!',{money:10,gpa:.2,interest:30,gap:-3})]),
+ opt('교수님, 저는 정말 취업할 건데요?','교수 관심도 감소 · 스펙 상승 · 3초 가속',[out('나의 진로를 선택했다','드디어 교수님께 내 진심을 전달했다!',{interest:-25,spec:5,gap:4,boost:3})])
+]});
+const portfolioProject=()=>({title:'포트폴리오가 된 프로젝트',text:'1학년 때 만들었던 사이드 프로젝트가 문득 생각났다. 조금만 보완하면 취업 포트폴리오로 쓸 수 있을 것 같은데?',choices:[
+ opt('기존 프로젝트를 발전시킨다','스펙 상승 · 피로 증가 · 지출',[out('대표 포트폴리오 완성','새내기 때 만든 프로젝트가 나의 대표 포트폴리오가 됐다!',{spec:18,fatigue:15,money:-5})]),
+ opt('새로운 프로젝트를 시작한다','스펙 상승 · 피로 증가',[out('미완성 프로젝트','이것저것 만들다 보니 완성한 프로젝트가 없다,,',{spec:8,fatigue:20})])
+]});
+const certificateValue=()=>({title:'자격증의 위력',text:'관심 있던 기업에서 인턴 채용 공고를 올렸다. 어? 전에 취득했던 자격증이 우대사항에 있네!',choices:[
+ opt('자격증을 활용해 지원서를 작성한다','스펙 상승 · 피로 증가',[out('우대사항 충족','그때 따놓은 자격증 덕분에 서류 전형에서 좋은 평가를 받았다!',{spec:15,fatigue:5})]),
+ opt('자격증에 만족하지 않고 실무도 공부한다','스펙 크게 상승 · 피로 증가',[out('실무 역량 향상','자격증 공부할 때 배운 내용을 실제 프로젝트에 적용했다.',{spec:20,fatigue:18})])
+]});
+const companyContact=()=>({title:'기업 관계자의 명함',text:'공모전에서 만났던 기업 관계자에게 연락이 왔다. 우리 회사 인턴에 지원해 보는 게 어떻겠냐고 하신다!',choices:[
+ opt('좋은 기회이니 지원한다','합격 확률 85% · 스펙 상승 · 피로 증가',[
+  out('인턴 합격!','공모전에서 좋은 인상을 남긴 덕분에 합격했다!',{spec:23,money:16,fatigue:14,flag:'intern'}),
+  out('아쉬운 탈락','아쉽게 탈락했지만 기업과의 인연은 남았다.',{spec:6,fatigue:9})
+ ],'internReferral'),
+ opt('다른 기업을 좀 더 알아본다','스펙 상승 · 피로 회복',[out('새로운 기회를 준비하다','조급해하지 않고 나에게 맞는 기업을 찾아보기로 했다.',{spec:8,fatigue:-5})])
+]});
+const researchJobOffer=()=>({title:'교수님의 추천과 기업의 제안',text:'학부연구생으로 수행했던 연구와 관련된 기업에서 채용 제안이 왔다. 그런데 교수님은 대학원에 남기를 바라시는 눈치다.',choices:[
+ opt('연구 경험을 살려 기업에 지원한다','스펙 상승 · 교수 관심도 감소',[out('연구 경험을 취업으로','연구실 경험이 취업에도 도움이 되는구나!',{spec:20,interest:-15,fatigue:10,gap:3})]),
+ opt('교수님과 함께 연구를 계속한다','학점·스펙·재산 상승 · 교수 관심도 증가',[out('연구실에 남다','연구 실적은 쌓이는데 교수님의 기대도 점점 커진다…',{gpa:.4,spec:10,money:10,interest:25,fatigue:15})])
+]});
+const EXTRA_SCENARIOS={partTimeOffer,freshmanClub,sophomoreClub,clubRomance,withdrawal,examNotes,datingReality,contest,researchReality,internFirstDay,leaveConcern,graduationShortage,interviewConflict,livingSupport,birthday,recommendationLetter,graduationPhoto,finalPersuasion,portfolioProject,certificateValue,companyContact,researchJobOffer};
 export const ROMANCE_RATES={year2:.7,year3:.3,success:.5};
 export function hasEarlyRomance(s){
  return s.year===3&&s.flags?.romanceYear3Queued===true;
 }
 export const CLUB_GPA_THRESHOLD=3.0;
+export const SOPHOMORE_CLUB_RATE=.5;
 export function baseEventCount(s){
  return (s.year===1?4:3)+(s.year===s.skipClassYear?1:0)+(hasRegistration(s)?1:0);
 }
@@ -195,17 +227,56 @@ function regularEventTimes(s){
  const n=baseEventCount(s);
  return n===3?[6,13.5,20.5]:n===4?[5,10.5,16,21.5]:n===5?[4,8.5,13,17.5,22]:[3.5,7.5,11.5,15.5,19.5,23.5];
 }
-export function scenarioSchedule(s){
+const COMMON_EVENTS=new Set(['skipClass','partTimeOffer','dormRejection','livingSupport','birthday']);
+const EVENT_PRIORITY={
+ finalPersuasion:99,recommendationLetter:96,graduationPhoto:95,clubRomance:85,internRetry:85,
+ freshmanClub:80,sophomoreClub:80,companyContact:84,researchJobOffer:82,portfolioProject:81,certificateValue:81,datingReality:75,researchReality:75,internFirstDay:75,
+ graduationShortage:75,leaveConcern:70,registration:60
+};
+export const MAX_GRADE_EVENTS=5;
+function allScenarioSlots(s){
  const times=regularEventTimes(s);
+ const skip=s.year===s.skipClassYear;
+ const regular=times.map((time,index)=>{
+  const optional=skip&&index===SKIP_CLASS_INDEX?'skipClass':hasRegistration(s)&&index===(skip?2:1)?'registration':null;
+  return {time,key:optional??`base:${index}`,eventId:optional,priority:optional?EVENT_PRIORITY[optional]??40:100,required:!optional};
+ });
  if(hasInternRetry(s)){
   const i=internRetryIndex(s);
-  times.splice(i,0,(times[i-1]+times[i])/2);
+  regular.splice(i,0,{time:(times[i-1]+times[i])/2,key:'internRetry',eventId:'internRetry',priority:EVENT_PRIORITY.internRetry});
  }
  const tail=s.extraEvents??[];
- const tailTimes=tail.map((_,i)=>tail.length<=3?(i<2?24+i:25.5):(times.at(-1)+(26-times.at(-1))*(i+1)/(tail.length+1)));
- const original=[...(hasDormRejection(s)?[0]:[]),...(hasEarlyRomance(s)?[2.5]:[]),...times,...tailTimes]
-  .map((time,originalIndex)=>({time,originalIndex}));
- return [...original,...(s.midEvents??[])].sort((a,b)=>a.time-b.time);
+ const tailSlots=tail.map((id,i)=>({
+  time:tail.length<=3?(i<2?24+i:25.5):(times.at(-1)+(26-times.at(-1))*(i+1)/(tail.length+1)),
+  key:`tail:${id}`,eventId:id,priority:EVENT_PRIORITY[id]??40
+ }));
+ const original=[
+  ...(hasDormRejection(s)?[{time:0,key:'dormRejection',eventId:'dormRejection',priority:100}]:[]),
+  ...(hasEarlyRomance(s)?[{time:2.5,key:'earlyRomance',eventId:'clubRomance',priority:EVENT_PRIORITY.clubRomance}]:[]),
+  ...regular,...tailSlots
+ ].map((slot,originalIndex)=>({...slot,originalIndex}));
+ const middle=(s.midEvents??[]).map(slot=>({...slot,key:`mid:${slot.id}`,eventId:slot.id,priority:EVENT_PRIORITY[slot.id]??40}));
+ return [...original,...middle].map(slot=>({...slot,common:COMMON_EVENTS.has(slot.eventId)})).sort((a,b)=>a.time-b.time);
+}
+export function scenarioSchedule(s){
+ const slots=allScenarioSlots(s);
+ if(!Array.isArray(s.yearEventKeys))return slots;
+ // 이미 보여 준 이벤트는 유지하고, 공통 랜덤 이벤트는 학년별 상한에서 제외한다.
+ const locked=s.yearEventKeys.map(key=>slots.find(slot=>slot.key===key)).filter(Boolean);
+ const lockedKeys=new Set(s.yearEventKeys);
+ const remaining=slots.filter(slot=>!lockedKeys.has(slot.key));
+ const budget=Math.max(0,MAX_GRADE_EVENTS-locked.filter(slot=>!slot.common).length);
+ const grade=remaining.filter(slot=>!slot.common).sort((a,b)=>b.priority-a.priority||a.time-b.time).slice(0,budget);
+ const pending=[...grade,...remaining.filter(slot=>slot.common)].sort((a,b)=>a.time-b.time);
+ const lastTime=locked.at(-1)?.time??0;
+ return [...locked,...pending.map(slot=>({...slot,time:Math.max(slot.time,lastTime)}))];
+}
+export function recordScenarioShown(s){
+ if(!Array.isArray(s.yearEventKeys)||s.yearEventKeys.length!==s.eventIndex)return;
+ const slot=scenarioSchedule(s)[s.eventIndex];
+ if(!slot)return;
+ s.yearEventKeys.push(slot.key);
+ if(slot.eventId==='clubRomance'&&s.year===2)s.flags.romanceYear2Shown=true;
 }
 function completedOriginalEvents(s){
  return scenarioSchedule(s).slice(0,s.eventIndex).filter(slot=>slot.originalIndex!==undefined).length;
@@ -224,6 +295,7 @@ function queueNewEvent(s,id,chance,at){
   (s.extraEvents??(s.extraEvents=[])).push(id);
  }
 }
+export const LINKED_EVENT_RATE=.8;
 export function scheduleNewEvents(s){
  const times=regularEventTimes(s);
  const between=(i,fraction)=>(times[i]+(times[i+1]-times[i])*fraction);
@@ -233,13 +305,20 @@ export function scheduleNewEvents(s){
   if(completedOriginalEvents(s)>=1&&!s.flags.partyAll)queueNewEvent(s,'examNotes',.5,between(0,2/3));
  }
  if(s.year===2)queueNewEvent(s,'contest',.5,between(0,.5));
- if((s.year===2||s.year===3)&&s.flags.dating)queueNewEvent(s,'datingReality',1);
+ if((s.year===2||s.year===3)&&s.flags.dating)queueNewEvent(s,'datingReality',LINKED_EVENT_RATE);
  if(s.year===3){
-  if(s.flags.research)queueNewEvent(s,'researchReality',1);
-  if(s.flags.intern)queueNewEvent(s,'internFirstDay',1);
+  if(s.flags.sideProject)queueNewEvent(s,'portfolioProject',LINKED_EVENT_RATE);
+  if(s.flags.certificatePassed)queueNewEvent(s,'certificateValue',LINKED_EVENT_RATE);
+  if(s.flags.contestWinner)queueNewEvent(s,'companyContact',LINKED_EVENT_RATE);
+  if(s.flags.research)queueNewEvent(s,'researchJobOffer',LINKED_EVENT_RATE);
+  if(s.flags.research)queueNewEvent(s,'researchReality',LINKED_EVENT_RATE);
+  if(s.flags.intern)queueNewEvent(s,'internFirstDay',LINKED_EVENT_RATE);
   if(s.fatigue>=70)queueNewEvent(s,'leaveConcern',1);
  }
  if(s.year===4){
+  if(!s.flags.intern)queueNewEvent(s,'recommendationLetter',LINKED_EVENT_RATE,between(0,.3));
+  if(s.flags.converted)queueNewEvent(s,'graduationPhoto',.8,between(0,.7));
+  if(s.flags.seniorInternApplied)queueNewEvent(s,'finalPersuasion',LINKED_EVENT_RATE,between(1,.8));
   const firstDone=completedOriginalEvents(s)>(hasDormRejection(s)?1:0);
   if(firstDone&&s.gpa+1e-10<3)queueNewEvent(s,'graduationShortage',1,between(0,.5));
   queueNewEvent(s,'interviewConflict',.5,between(1,.5));
@@ -260,8 +339,12 @@ export function scheduleExtraEvents(s){
   s.flags.freshmanClubChecked=true;
   if(s.gpa+1e-10<CLUB_GPA_THRESHOLD)extras.push('freshmanClub');
  }
- if(s.year===2&&s.flags.freshmanClubSeen&&!extras.includes('sophomoreClub')){
-  extras.push('sophomoreClub');
+ // 2학년 동아리 활동: 1학년 동아리 홍보지를 본 사람은 LINKED_EVENT_RATE(80%), 못 본 사람도 SOPHOMORE_CLUB_RATE(50%) 확률로 나온다.
+ // 못 본 사람의 판정은 별도 값(newEventRolls.sophomoreClubOpen)으로 한 번만 뽑는다.
+ if(s.year===2&&!extras.includes('sophomoreClub')){
+  const rolls=s.newEventRolls??(s.newEventRolls={});
+  const open=(rolls.sophomoreClubOpen??=Math.random())<SOPHOMORE_CLUB_RATE;
+  queueNewEvent(s,'sophomoreClub',s.flags.freshmanClubSeen?LINKED_EVENT_RATE:open?1:0);
  }
  if(s.year===2&&s.flags.sophomoreClubJoined&&!s.flags.romanceYear2Checked){
   s.flags.romanceYear2Checked=true;
@@ -271,7 +354,7 @@ export function scheduleExtraEvents(s){
    s.flags.romanceYear2Queued=true;
   }
  }
- if(s.year===3&&s.flags.sophomoreClubJoined&&!s.flags.romanceYear2Queued&&!s.flags.romanceYear3Checked){
+ if(s.year===3&&s.flags.sophomoreClubJoined&&!(Array.isArray(s.yearEventKeys)?s.flags.romanceYear2Shown:s.flags.romanceYear2Queued)&&!s.flags.romanceYear3Checked){
   s.flags.romanceYear3Checked=true;
   s.romanceYear3Roll??=Math.random();
   if(s.romanceYear3Roll<ROMANCE_RATES.year3)s.flags.romanceYear3Queued=true;
@@ -315,8 +398,8 @@ function getExistingScenario(s){
  1:year1Events(s,[{title:'새내기의 첫 갈림길',text:'내일은 아침 9시 전공 수업. 동기들이 술자리에 부릅니다.',choices:[opt('동기들과 어울린다','피로 감소 · 지출 · 늦잠, 다툼, 교수님께 들킬 위험',[out('좋은 사람들을 만났다','새 친구들과 웃고 떠들며 스트레스를 풀었습니다.',{fatigue:-16,money:-10,spec:3,interest:-4,gap:2,flag:'freshParty'}),out('아뿔싸, 늦잠!','전공 수업 출석을 놓쳤습니다.',{gpa:-.18,money:-12,fatigue:8,interest:-2,flag:'freshParty'}),out('친구와 말다툼','사소한 말 한마디로 분위기가 싸해졌습니다. 마음이 무거워 잠도 설쳤습니다.',{fatigue:14,money:-10,interest:-2,flag:'freshParty'}),out('교수님께 딱 걸렸다','“어제 즐거웠나? 수업 끝나고 연구실에 좀 들르게.” 교수님이 당신을 더 눈여겨보기 시작합니다.',{fatigue:-10,money:-10,interest:12,gap:-1.5,flag:'freshParty'})],'party'),rest()]},{title:'첫 중간고사',text:'전공 시험이 코앞입니다. 도서관 자리는 딱 하나 남았습니다.',choices:[study('도서관에서 공부한다','피로가 낮을수록 성공 확률 상승',.42,5),rest('잠을 충분히 잔다')]}]),
  2:year2Events(s,[{title:'전공의 무게',text:'이번 시험은 졸업 필수 과목. 그런데 이번 달 생활비도 빠듯합니다.',choices:[study('전공 시험에 집중한다','학점과 스펙 상승 기회 · 피로 증가',.42,8),job()]},{title:'팀 프로젝트의 밤',text:'팀원의 연락이 끊겼습니다. 내일 아침까지 결과물을 제출해야 합니다.',choices:[opt('밤을 새워 완성한다','스펙 크게 상승 · 피로와 관심도 상승',[out('프로젝트 우수상','교수님이 연구실 면담을 제안했습니다.',{gpa:.2,spec:16,fatigue:26,interest:16,boost:3}),out('절반의 완성','졸면서 해서 제출 안하는게 더 나았을지도,,',{spec:8,fatigue:22,gpa:.05})],'project'),opt('범위를 줄여 마무리한다','무리하지 않고 경험을 쌓는다.',[out('현실적인 일정 관리','핵심 기능만 완성하고 포기했습니다.',{spec:8,fatigue:5,money:-4,gap:2})])]},{title:'자격증 시험 접수',text:'취업에 도움이 될 자격증 시험이 열립니다. 응시료는 12만원입니다.',choices:[study('자격증 시험에 도전','학점 소폭 · 스펙 상승 · 응시료 12',.12,16),rest('이번 방학은 재충전')]}]),
  3:[{title:'교수님의 연구실 제안',text:'“자네, 학부연구생 해볼 생각 없나?” 마침 기업 인턴 모집도 오늘 마감입니다.',choices:[researchChoice(),opt('기업 인턴에 지원한다','합격 확률은 취업 스펙에 따라 상승',[out('인턴 합격!','실무 경험을 쌓았습니다. 4학년 정규직 전환 기회가 열립니다.',{spec:23,money:16,fatigue:14,interest:-9,boost:4,flag:'intern'}),out('아쉬운 불합격','지원서를 쓰며 부족한 점을 알게 되었습니다.',{spec:6,fatigue:9,interest:-5,gap:1,flag:'internRejected'})],'intern')]},{title:s.flags.research?'학회 발표 기회':'영어 시험이 다가온다',text:s.flags.research?'교수님이 학회 발표를 권합니다. 좋은 경험이지만 준비 시간이 필요합니다.':'채용 공고의 어학 점수 조건이 눈에 들어옵니다.',choices:[study(s.flags.research?'학회 발표를 준비한다':'어학 시험을 준비한다','학점·스펙 상승 기회 · 피로 주의',.18,15),rest('쉬면서 컨디션을 관리한다')]},{title:'취업 박람회',text:'채용 상담과 모의 면접이 열립니다. 교수님도 행사장에 계십니다.',choices:[opt('모의 면접에 참여한다','스펙 상승 · 잠깐 가속',[out('자기소개가 자연스러워졌다','현직자의 조언 덕분에 자신감이 붙었습니다.',{spec:13,money:-5,fatigue:10,boost:3,interest:-5})]),job()]}],
- 4:[{title:s.flags.intern?'정규직 전환 면접':s.flags.research?'석박통합 제안':'마지막 공개 채용',text:s.flags.intern?'인턴으로 일했던 회사에서 정규직 전환 면접을 제안했습니다.':s.flags.research?'“등록금도 지원해 줄게. 연구를 계속해 보는 건 어떤가?”':'졸업 논문과 입사 지원서 마감이 겹쳤습니다.',choices:s.flags.research&&!s.flags.intern?[opt('정중하게 취업 의사를 밝힌다','스펙 상승 · 교수님 관심도 감소',[out('나의 길을 선택했다','교수님도 결국 당신의 진로를 응원해 주셨습니다.',{spec:14,interest:-20,gap:4,flag:'declined'})]),opt('연구를 조금 더 돕는다','학점 상승 · 피로와 관심도 증가',[out('한 번만 더, 연구실','논문 실적은 늘었지만 교수님의 기대도 커졌습니다.',{gpa:.4,spec:10,fatigue:20,interest:22})])]:[opt(s.flags.intern?'전환 면접을 준비한다':'채용 지원에 집중한다','스펙 상승 · 지출 · 피로 증가',[out('준비된 지원자','실무 경험과 포트폴리오를 잘 정리했습니다.',{spec:s.flags.intern?21:16,fatigue:16,money:-8,boost:3})]),study('졸업 논문부터 마무리한다','학점 확보 · 교수님 관심도 상승',.4,6)]},{title:'졸업의 마지막 관문',text:'졸업 심사가 다가옵니다. 학점 2.5 이상이 필요합니다.',choices:[study('논문과 남은 과목에 집중','학점 상승 기회 · 높은 피로에 주의',.48,5),opt('면접 연습에 집중한다','취업 스펙 상승 · 학점은 그대로',[out('예상 질문 완벽 대비','나의 이야기를 설득력 있게 전달할 수 있게 되었습니다.',{spec:15,fatigue:12,interest:-6,gap:2})])]},{title:'마지막 면접 전날',text:'이제 캠퍼스를 벗어날 시간. 내일의 나를 위해 무엇을 할까요?',choices:[opt('포트폴리오를 최종 점검','스펙 상승 · 피로 증가',[out('모든 준비를 마쳤다','마지막까지 최선을 다했습니다. 이제 결승선까지 달리세요!',{spec:11,fatigue:14,boost:4,gap:2})]),rest('충분히 쉬고 면접에 간다')]}]
+ 4:[{title:s.flags.intern?'정규직 전환 면접':s.flags.research?'석박통합 제안':'마지막 공개 채용',text:s.flags.intern?'인턴으로 일했던 회사에서 정규직 전환 면접을 제안했습니다.':s.flags.research?'“등록금도 지원해 줄게. 연구를 계속해 보는 건 어떤가?”':'졸업 논문과 입사 지원서 마감이 겹쳤습니다.',choices:s.flags.research&&!s.flags.intern?[opt('정중하게 취업 의사를 밝힌다','스펙 상승 · 교수님 관심도 감소',[out('나의 길을 선택했다','교수님도 결국 당신의 진로를 응원해 주셨습니다.',{spec:14,interest:-20,gap:4,flag:'declined'})]),opt('연구를 조금 더 돕는다','학점 상승 · 피로와 관심도 증가',[out('한 번만 더, 연구실','논문 실적은 늘었지만 교수님의 기대도 커졌습니다.',{gpa:.4,spec:10,fatigue:20,interest:22})])]:[opt(s.flags.intern?'전환 면접을 준비한다':'채용 지원에 집중한다','스펙 상승 · 지출 · 피로 증가',[out('준비된 지원자',s.flags.intern?'실무 경험과 포트폴리오를 잘 정리했습니다. 정규직 전환에 성공했습니다!':'실무 경험과 포트폴리오를 잘 정리했습니다.',{spec:s.flags.intern?21:16,fatigue:16,money:-8,boost:3,...(s.flags.intern?{flag:'converted'}:{})})]),study('졸업 논문부터 마무리한다','학점 확보 · 교수님 관심도 상승',.4,6)]},{title:'졸업의 마지막 관문',text:'졸업 심사가 다가옵니다. 학점 2.5 이상이 필요합니다.',choices:[study('논문과 남은 과목에 집중','학점 상승 기회 · 높은 피로에 주의',.48,5),opt('면접 연습에 집중한다','취업 스펙 상승 · 학점은 그대로',[out('예상 질문 완벽 대비','나의 이야기를 설득력 있게 전달할 수 있게 되었습니다.',{spec:15,fatigue:12,interest:-6,gap:2})])]},{title:'마지막 면접 전날',text:'이제 캠퍼스를 벗어날 시간. 내일의 나를 위해 무엇을 할까요?',choices:[opt('포트폴리오를 최종 점검','스펙 상승 · 피로 증가',[out('모든 준비를 마쳤다','마지막까지 최선을 다했습니다. 이제 결승선까지 달리세요!',{spec:11,fatigue:14,boost:4,gap:2})]),rest('충분히 쉬고 면접에 간다')]}]
  };
  return events[y][i];
 }
-export function resolve(s,choice,rng=Math.random){const o=choice.outcomes;if(o.length===1)return o[0];let r=rng();if(choice.type==='romance')return o[r<ROMANCE_RATES.success?0:1];if(choice.type==='examNotes')return o[r<.6?0:1];if(choice.type==='contest')return o[r<.4?0:1];if(choice.type==='internFirstDay'||choice.type==='interviewConflict'||choice.type==='leaveConcern')return o[r<.5?0:1];if(choice.type==='study'){const p=s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];return o[r<p[0]?0:r<p[0]+p[1]?1:2];}if(choice.type==='intern')return o[r<Math.min(.9,.38+s.spec*.007)?0:1];if(choice.type==='internRetry')return o[r<INTERN_RETRY_RATES.success?0:1];if(choice.type==='project')return o[r<(s.fatigue>=65?.5:.8)?0:1];if(choice.type==='party'){let acc=0;for(let i=0;i<o.length;i++){acc+=PARTY_RATES[i]??0;if(r<acc)return o[i];}return o[o.length-1];}return o[r<.7?0:1];}
+export function resolve(s,choice,rng=Math.random){const o=choice.outcomes;if(o.length===1)return o[0];let r=rng();if(choice.type==='romance')return o[r<ROMANCE_RATES.success?0:1];if(choice.type==='examNotes')return o[r<.6?0:1];if(choice.type==='contest')return o[r<.4?0:1];if(choice.type==='internFirstDay'||choice.type==='interviewConflict'||choice.type==='leaveConcern')return o[r<.5?0:1];if(choice.type==='study'){const p=s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];return o[r<p[0]?0:r<p[0]+p[1]?1:2];}if(choice.type==='intern')return o[r<Math.min(.9,.38+s.spec*.007)?0:1];if(choice.type==='internRetry'||choice.type==='internReferral')return o[r<INTERN_RETRY_RATES.success?0:1];if(choice.type==='project')return o[r<(s.fatigue>=65?.5:.8)?0:1];if(choice.type==='party'){let acc=0;for(let i=0;i<o.length;i++){acc+=PARTY_RATES[i]??0;if(r<acc)return o[i];}return o[o.length-1];}return o[r<.7?0:1];}

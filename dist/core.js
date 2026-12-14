@@ -1,7 +1,7 @@
-import {pickYear1Plan, scheduleExtraEvents, scheduleNewEvents, scenarioSchedule, DORM_GPA_THRESHOLD} from './scenarios.js';
+import {pickYear1Plan, scheduleExtraEvents, scheduleNewEvents, scenarioSchedule, recordScenarioShown, DORM_GPA_THRESHOLD} from './scenarios.js';
 export const YEAR_NAMES=['낭만의 새내기','전공의 무게','스펙 전쟁','졸업까지 살아남아라'];
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3),year1Plan:pickYear1Plan(),registrationRoll:Math.random(),extraEvents:[]};}
+export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3),year1Plan:pickYear1Plan(),registrationRoll:Math.random(),extraEvents:[],yearEventKeys:[]};}
 // 학년별 선택 이벤트 시각(초). 1학년은 4번, 2~4학년은 3번이다. 자체 공강 이벤트가 있는 학년(skipClassYear, 1~3 중 하나)과
 // 수강신청 전날 이벤트가 뽑힌 2학년(scenarios.js hasRegistration)은 1번씩 더 많다.
 export function eventTimes(s){return scenarioSchedule(s).map(slot=>slot.time);}
@@ -29,12 +29,12 @@ export function tick(s,dt){
  if(s.fatigue>=100)return 'burnout';
  if(s.money<=0)return 'work';
  if(s.gpa>=3.6&&!s.scholarship)return 'scholarship';
- const times=eventTimes(s);if(s.eventIndex<times.length&&s.yearTime>=times[s.eventIndex])return 'choice';
+ const times=eventTimes(s);if(s.eventIndex<times.length&&s.yearTime>=times[s.eventIndex]){recordScenarioShown(s);return 'choice';}
  if(s.yearTime>=26){
   if(s.year===4)return 'finish';
   // 기숙사 선발은 학년 결산 성적으로 판단하고 다음 학년 첫 이벤트로 예약한다.
   if(s.gpa+1e-10<DORM_GPA_THRESHOLD&&!s.dormRejectionYear)s.dormRejectionYear=s.year+1;
-  s.year++;s.yearTime=0;s.eventIndex=0;s.extraEvents=[];s.midEvents=[];s.gap=clamp(s.gap+1,0,24);
+  s.year++;s.yearTime=0;s.eventIndex=0;s.extraEvents=[];s.midEvents=[];if(Array.isArray(s.yearEventKeys))s.yearEventKeys=[];s.gap=clamp(s.gap+1,0,24);
   return 'year';
  }
  return null;
@@ -45,7 +45,7 @@ export function dodge(s){s.dodges++;s.combo++;s.score+=140;s.gap=clamp(s.gap+.12
 export function useBoost(s){if(s.mode!=='running'||s.charge<100||s.boost>0)return false;s.boost=BOOST_DURATION;s.charge=0;s.fatigue=clamp(s.fatigue+BOOST_FATIGUE,0,100);return true;}
 export function rates(s){return s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];}
 export function rollStudy(s,rng=Math.random){const p=rates(s),v=rng();return v<p[0]?0:v<p[0]+p[1]?1:2;}
-export function apply(s,delta){const changes=[];for(const [key,n]of Object.entries(delta)){if(key==='flag'){s.flags[n]=true;continue;}const old=s[key];if(key==='gpa')s[key]=clamp(old+n,0,4.5);else if(['spec','fatigue','interest'].includes(key))s[key]=clamp(old+n,0,100);else if(key==='gap')s[key]=clamp(old+n,0,24);else if(key==='money')s.money=roundMoney(old+n);else s[key]=Math.max(0,old+n);const d=s[key]-old;if(Math.abs(d)>.01)changes.push([key,d]);}return changes;}
+export function apply(s,delta){const changes=[];for(const [key,n]of Object.entries(delta)){if(key==='flag'){for(const flag of Array.isArray(n)?n:[n])s.flags[flag]=true;continue;}const old=s[key];if(key==='gpa')s[key]=clamp(old+n,0,4.5);else if(['spec','fatigue','interest'].includes(key))s[key]=clamp(old+n,0,100);else if(key==='gap')s[key]=clamp(old+n,0,24);else if(key==='money')s.money=roundMoney(old+n);else s[key]=Math.max(0,old+n);const d=s[key]-old;if(Math.abs(d)>.01)changes.push([key,d]);}return changes;}
 export function finalScore(points, id) {
   return Math.floor(points) + (id === 'big' ? 10000 : id === 'job' ? 6000 : id === 'prepare' ? 3000 : 0);
 }
