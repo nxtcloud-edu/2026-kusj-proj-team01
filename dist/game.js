@@ -127,7 +127,7 @@ function showChoice() {
 }
 
 function choose(index, timeout = false) {
-  if (state.mode !== 'choice') return;
+  if (state.mode !== 'choice' || !event.choices[index]) return;
   const choice = event.choices[index];
   const result = resolve(state, choice);
   const changes = apply(state, result.delta);
@@ -390,6 +390,7 @@ document.addEventListener('keydown', event => {
   if (state.mode === 'choice') {
     if (key === 'KeyA' || key === 'Digit1') choose(0);
     if (key === 'KeyB' || key === 'Digit2') choose(1);
+    if (key === 'KeyC' || key === 'Digit3') choose(2);
     return;
   }
   if (key === 'Space' || key === 'Enter') {

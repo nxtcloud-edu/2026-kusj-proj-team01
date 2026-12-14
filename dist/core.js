@@ -1,10 +1,10 @@
-import {pickYear1Plan, hasRegistration} from './scenarios.js';
+import {pickYear1Plan, scheduleExtraEvents, scheduleNewEvents, scenarioSchedule, DORM_GPA_THRESHOLD} from './scenarios.js';
 export const YEAR_NAMES=['낭만의 새내기','전공의 무게','스펙 전쟁','졸업까지 살아남아라'];
 export const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3),year1Plan:pickYear1Plan(),registrationRoll:Math.random()};}
+export function newGame(){return {mode:'running',year:1,elapsed:0,yearTime:0,eventIndex:0,gpa:2.7,spec:12,money:45,fatigue:12,interest:18,gap:16,score:0,coins:0,hits:0,dodges:0,combo:0,boost:0,charge:0,slow:0,invulnerable:0,scholarship:false,flags:{},history:[],forcedWork:0,burnouts:0,skipClassYear:1+Math.floor(Math.random()*3),year1Plan:pickYear1Plan(),registrationRoll:Math.random(),extraEvents:[]};}
 // 학년별 선택 이벤트 시각(초). 1학년은 4번, 2~4학년은 3번이다. 자체 공강 이벤트가 있는 학년(skipClassYear, 1~3 중 하나)과
 // 수강신청 전날 이벤트가 뽑힌 2학년(scenarios.js hasRegistration)은 1번씩 더 많다.
-export function eventTimes(s){const n=(s.year===1?4:3)+(s.year===s.skipClassYear?1:0)+(hasRegistration(s)?1:0);return n===3?[6,13.5,20.5]:n===4?[5,10.5,16,21.5]:n===5?[4,8.5,13,17.5,22]:[3.5,7.5,11.5,15.5,19.5,23.5];}
+export function eventTimes(s){return scenarioSchedule(s).map(slot=>slot.time);}
 export const HIT_GAP=2.2;
 export const BOOST_CHARGE_SECONDS=14,BOOST_DURATION=2.6,BOOST_FATIGUE=5;
 export function speed(s){return (24+s.year*3)*(s.fatigue>72?.87:1)*(s.slow>0?.60:1)*(s.boost>0?1.28:1);}
@@ -24,11 +24,19 @@ export function tick(s,dt){
  const catchRate=(s.gap>13?.5:s.gap>7?.46:.44)+(s.year-1)*.05+s.interest*.003+(s.fatigue>72?.20:0);
  s.gap=clamp(s.gap-dt*catchRate-slowed*.4+(s.boost>0?dt*.85:0),0,24);
  if(s.gap<=0)return 'caught';
+ scheduleExtraEvents(s);
+ scheduleNewEvents(s);
  if(s.fatigue>=100)return 'burnout';
  if(s.money<=0)return 'work';
  if(s.gpa>=3.6&&!s.scholarship)return 'scholarship';
  const times=eventTimes(s);if(s.eventIndex<times.length&&s.yearTime>=times[s.eventIndex])return 'choice';
- if(s.yearTime>=26){if(s.year===4)return 'finish';s.year++;s.yearTime=0;s.eventIndex=0;s.gap=clamp(s.gap+1,0,24);return 'year';}
+ if(s.yearTime>=26){
+  if(s.year===4)return 'finish';
+  // 기숙사 선발은 학년 결산 성적으로 판단하고 다음 학년 첫 이벤트로 예약한다.
+  if(s.gpa+1e-10<DORM_GPA_THRESHOLD&&!s.dormRejectionYear)s.dormRejectionYear=s.year+1;
+  s.year++;s.yearTime=0;s.eventIndex=0;s.extraEvents=[];s.midEvents=[];s.gap=clamp(s.gap+1,0,24);
+  return 'year';
+ }
  return null;
 }
 export function hit(s){if(s.invulnerable>0)return false;s.gap=clamp(s.gap-HIT_GAP,0,24);s.fatigue=clamp(s.fatigue+7,0,100);s.hits++;s.combo=0;s.slow=Math.max(s.slow,1.15);s.invulnerable=1.4;return true;}
