@@ -1,11 +1,19 @@
 import {endingCategory, endingIds, tierForEnding} from './tiers.js';
 import {cleanName, leaderboard, seasons, statFields} from './result-records.js';
+import {hudStats} from './ui.js';
 
 const number = new Intl.NumberFormat('ko-KR');
 const decimal = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2});
 const signed = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2, signDisplay: 'exceptZero'});
 const campus = year => 'assets/campus-simple/' + seasons[year - 1][1];
 const studentArt = student => 'assets/menu/student-' + (student === 'girl' ? 'girl' : 'boy') + '.png';
+const endingArt = (id, student) => {
+  const gender = student === 'boy' || student === 'male' ? 'male' :
+    student === 'girl' || student === 'female' ? 'female' : null;
+  return gender && endingIds.includes(id)
+    ? `assets/results/endings/${id}-${gender}.png`
+    : tierForEnding(id).image;
+};
 const categoryTitles = {all: '전체 엔딩', career: '취업 관련', research: '연구실', setback: '졸업 유예'};
 const categoryIcons = {career: '▣', research: '◇', setback: '△'};
 const hallCrest = `<div class="hall-crest" aria-hidden="true">
@@ -13,22 +21,12 @@ const hallCrest = `<div class="hall-crest" aria-hidden="true">
     <path d="M40 50C19 45 12 29 13 10m47 40C81 45 88 29 87 10"/>
     <path fill="currentColor" d="M15 19Q5 17 8 8q8 2 7 11m3 10Q7 29 7 21q9 0 11 8m7 10q-11 2-15-5 9-3 15 5m11 9q-11 5-17-1 9-4 17 1M85 19q10-2 7-11-8 2-7 11m-3 10q11 0 11-8-9 0-11 8m-7 10q11 2 15-5-9-3-15 5m-11 9q11 5 17-1-9-4-17 1"/>
   </svg><span>U</span></div>`;
-const scenes = {
-  career: 'assets/results/office.jpg',
-  research: 'assets/results/lab.jpg',
-};
-
-function endingScene(id) {
-  const category = endingCategory(id);
-  return id === 'prepare' || category === 'setback' ? campus(4) : scenes[category];
-}
-
 function button(id, label, primary = false) {
   return `<button type="button" id="${id}" class="result-button${primary ? ' result-primary' : ''}">${label}</button>`;
 }
 
 function statsList(stats, opening) {
-  return `<dl class="report-stats">${statFields.map(([key, label, max, icon]) => {
+  return `<dl class="report-stats">${statFields.map(([key, label, max]) => {
     // 피로도는 정수로 표시한다. 변화량도 반올림한 값끼리 빼서 표시된 두 숫자와 맞춘다.
     const shown = n => key === 'fatigue' ? Math.round(n) : n;
     const value = shown(stats[key]);
@@ -38,7 +36,7 @@ function statsList(stats, opening) {
     const change = opening ? value - shown(opening[key]) : 0;
     const favorable = Math.sign(change) * (key === 'fatigue' || key === 'interest' ? -1 : 1);
     return `<div>
-      <dt><span aria-hidden="true">${icon}</span> ${label}</dt><dd>${current}</dd>
+      <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${hudStats.find(stat => stat.key === key).icon}"/></svg> ${label}</dt><dd>${current}</dd>
       ${opening ? `<dd class="report-delta" data-direction="${favorable}">${signed.format(change)}${units}</dd>` : ''}
       <dd class="report-meter"><meter min="0" max="${max}" value="${Math.max(0, Math.min(value, max))}" aria-label="${label}${key === 'money' ? ' · 시각적 기준 80만원' : ''}"></meter></dd>
     </div>`;
@@ -49,6 +47,13 @@ function portrait(student, backdrop, caption) {
   return `<figure class="result-polaroid">
     <div class="result-photo" style="--photo:url('${backdrop}')">${student ? `<img src="${studentArt(student)}" alt="">` : ''}</div>
     ${caption ? `<figcaption>${caption}</figcaption>` : ''}
+  </figure>`;
+}
+
+function endingPolaroid(id, student, caption) {
+  return `<figure class="result-polaroid ending-art-polaroid">
+    <div class="result-photo"><img src="${endingArt(id, student)}" alt=""></div>
+    <figcaption>${caption}</figcaption>
   </figure>`;
 }
 
@@ -84,7 +89,7 @@ export function createResultsScreens(root, {home, retry}) {
     const failed = status === 'caught' || status === 'deferred';
     const message = status === 'advance' ? `${year + 1}학년(${seasons[year][0]})으로 진급합니다.` : {
       graduated: '4학년을 마치고 졸업했습니다.',
-      deferred: '4학년 완주! 졸업하려면 학점 3.0 이상과 취업 스펙 40 이상이 모두 필요합니다.',
+      deferred: '4학년 완주! 졸업하려면 학점 2.5 이상이 필요합니다.',
       caught: '교수님에게 잡혀 이번 학년을 완주하지 못했습니다.',
     }[status];
     const summary = status === 'caught' ? '추격 거리가 0이 되어 이번 달리기가 끝났습니다.' :
@@ -138,16 +143,14 @@ export function createResultsScreens(root, {home, retry}) {
   function showEnding(result, student, finalReport, back = home) {
     const category = endingCategory(result.id);
     const tier = tierForEnding(result.id);
-    const scene = endingScene(result.id);
     const careerSuccess = result.id === 'big' || result.id === 'job';
     const kicker = careerSuccess ? '취업 엔딩' : category === 'research' ? '연구실 엔딩' : '대학생활 엔딩';
     const quote = category === 'research' ? '“분명 취업을 하려고 달려왔는데…”' : tier.line;
     const role = result.id === 'big' ? '대기업' : '중소기업';
     const content = careerSuccess ? `<dl class="ending-placement"><dt>취업처 유형</dt><dd>${role}</dd></dl>` : '';
-    render('ending', category === 'research' ? 'research' : careerSuccess ? 'career' : 'setback', scene, `
-      <article class="ending-scene">
+    render('ending', result.id, endingArt(result.id, student), `
+      <article class="ending-scene" data-ending="${result.id}" data-student="${student || ''}">
         <div class="ending-brand"><span aria-hidden="true">U</span> CAMPUS RUN</div>
-        <div class="ending-portrait">${student ? `<img src="${studentArt(student)}" alt="">` : ''}</div>
         <div class="ending-copy">
           ${paperHeader(kicker, tier.title, quote)}
           <section class="result-box ending-note"><h2>엔딩 이야기</h2>${content}<p>${result.text || tier.line}</p></section>
@@ -167,14 +170,15 @@ export function createResultsScreens(root, {home, retry}) {
       <article class="result-paper final-paper">
         ${paperHeader('CAMPUS LIFE FINAL REPORT', '대학생활 최종 결과 보고서', `${run.year}학년 · ${status}`)}
         <div class="final-report-grid">
-          ${portrait(run.student, campus(run.year), `최종 점수 ${number.format(run.score)}${bonusLabel}`)}
-          <section class="result-box"><h2>최종 성과</h2>${statsList(run.stats)}</section>
-          <section class="result-box final-seal"><div class="final-crest" aria-hidden="true">U</div><h2>달성 엔딩</h2>
-            <strong>${tier.title}</strong><span>${status}</span></section>
+          ${endingPolaroid(run.result.id, run.student, tier.title)}
+          <div class="final-report-details">
+            <section class="result-box final-summary-card">
+              <div class="final-score"><span>최종 점수</span><b>${number.format(run.score)}</b><small>${bonusLabel}</small></div>
+              <div class="final-ending"><span>달성 엔딩</span><strong>${tier.title}</strong></div>
+            </section>
+            <section class="result-box final-stats"><h2>최종 스탯</h2>${statsList(run.stats)}</section>
+          </div>
         </div>
-        <section class="result-box final-years"><h2>학년 기록</h2><ol>
-          ${run.years.map(report => `<li><img src="${campus(report.year)}" alt=""><b>${report.year}학년 · ${seasons[report.year - 1][0]}</b><small>${statusText(report.status)}</small></li>`).join('')}
-        </ol></section>
         <section class="result-box result-note"><h2>종합 총평</h2><p>${run.result.text}</p></section>
         <footer class="result-actions">
           ${button('finalCollection', '엔딩 컬렉션')}${button('finalRank', '명예의 전당')}
@@ -208,10 +212,11 @@ export function createResultsScreens(root, {home, retry}) {
           <div class="album-binding" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           <h2>엔딩 컬렉션</h2>
           <div class="album-cards">${ids.map(id => {
-            if (!discovered.has(id)) return '<div class="album-card album-locked"><div aria-hidden="true">🔒</div><strong>미발견 엔딩</strong></div>';
+            if (!discovered.has(id)) return `<div class="album-card album-locked"><div aria-hidden="true">🔒</div><small>${categoryTitles[endingCategory(id)]}</small><strong>${tierForEnding(id).title}</strong></div>`;
             const entry = [...records.scores].reverse().find(score => score.ending === id);
             return `<button type="button" class="album-card" id="album-${id}">
-              ${portrait(entry?.student, endingScene(id), '')}
+              <figure class="result-polaroid ending-art-polaroid"><div class="result-photo"><img src="${endingArt(id, entry?.student)}" alt=""></div></figure>
+              <small>${categoryTitles[endingCategory(id)]}</small>
               <strong><span aria-hidden="true">${categoryIcons[endingCategory(id)]}</span> ${tierForEnding(id).title}</strong>
             </button>`;
           }).join('')}</div>

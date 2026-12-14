@@ -88,6 +88,7 @@ export function buildProp(kind) {
   const def = defOf(kind), baked = bakeKind(kind);
   const g = new THREE.Group();
   g.userData.poolKey = kind;
+  g.userData.fallback = true;
   if (baked.solid) g.add(new THREE.Mesh(baked.solid, solidMaterial));
   if (baked.glow) g.add(new THREE.Mesh(baked.glow, glowMaterial));
   if (baked.wheel) {                       // 바퀴는 따로 회전하므로 별도 메시로 붙인다(지오메트리는 공유)

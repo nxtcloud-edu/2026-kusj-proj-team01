@@ -4,7 +4,7 @@ const seasons = ['봄', '여름', '가을', '겨울'];
 const campusPhotos = ['spring-campus-single-banner.png', 'summer-campus-shared.png',
   'autumn-campus-final.png', 'winter-background.png'];
 const deltaFormat = new Intl.NumberFormat('ko-KR', {signDisplay: 'exceptZero', maximumFractionDigits: 2});
-const hudStats = [
+export const hudStats = [
   {key: 'gpa', label: '학점', max: 4.5, icon: 'M2 8l10-5 10 5-10 5-10-5zm4 2v6l6 3 6-3v-6m4-2v7'},
   {key: 'spec', label: '취업 스펙', max: 100, icon: 'M3 7h18v13H3zM8 7V4h8v3M3 12h18m-11-1h4v3h-4z'},
   {key: 'money', label: '재산', max: 80, icon: 'M20 7c0 5-16 5-16 0s16-5 16 0zm0 0v10c0 5-16 5-16 0V7m0 5c0 5 16 5 16 0'},
@@ -99,7 +99,7 @@ export function createUI() {
 
   function showChoice(state, event, eventLimit, choose) {
     // 선택지에는 제목만 보여 준다. 수치 변화는 고른 뒤 결과 카드에서 공개한다.
-    modal.innerHTML = `<section class="run-event-card" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
+    modal.innerHTML = `<section class="run-event-card" data-season="${state.year}" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
       <div class="run-event-top">
         <div class="run-event-label"><span aria-hidden="true">▤</span> 캠퍼스 이벤트 <small>${state.year}학년 · ${state.eventIndex+1}/${eventTimes(state).length}</small></div>
         <div class="run-event-clock"><small>선택까지</small> <b id="countdown">${eventLimit.toFixed(1)}</b><small> 초</small>
@@ -127,9 +127,10 @@ export function createUI() {
         const shown = key === 'fatigue' ? Math.round(value) : value;   // 피로도는 정수로 표시
         const direction = Math.sign(shown) * (adverseOnIncrease.includes(key) ? -1 : 1);
         const unit = {money: '만원', gap: 'm', boost: '초', slow: '초'}[key] || '';
-        return `<div><dt>${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(shown)}${unit}</dd></div>`;
+        const stat = hudStats.find(entry => entry.key === key);
+        return `<div><dt>${stat ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${stat.icon}"/></svg>` : ''}${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(shown)}${unit}</dd></div>`;
       }).join('');
-      modal.innerHTML = `<section class="run-event-card run-event-result" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
+      modal.innerHTML = `<section class="run-event-card run-event-result" data-season="${$('year').dataset.season || 1}" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div class="run-event-label"><span aria-hidden="true">▤</span> ${eyebrow}</div>
         <h2 id="eventTitle" tabindex="-1">${title}</h2><p>${text}</p>
         <div class="run-event-foot"><strong>실제 스탯 변화</strong>${outcome ? `<dl class="run-event-deltas">${outcome}</dl>` : '<p>이번 선택에서 바뀐 수치가 없습니다.</p>'}</div>
@@ -155,12 +156,30 @@ export function createUI() {
   const pickupLabels = {...labels, spec: '스펙', gap: '거리', charge: '부스터', interest: '관심도'};
   let pickupUntil = 0;
   function pickup(state, name, score, changes) {
-    const effects = changes.flatMap(([key, delta]) => {
-      const value = Number(delta.toFixed(2));
-      return value ? [pickupLabels[key] + ' ' + (value > 0 ? '+' : '') + value + (pickupUnits[key] || '')] : [];
-    });
     const line = $('coinCount');
-    line.textContent = [name + ' +' + score, ...effects].join('  ·  ');
+    line.replaceChildren();
+    const title = document.createElement('strong');
+    title.className = 'pickup-title';
+    title.textContent = name;
+    line.append(title);
+    if (score) {
+      const points = document.createElement('span');
+      points.className = 'pickup-score';
+      points.textContent = `점수 +${score}`;
+      line.append(points);
+    }
+    for (const [key, delta] of changes) {
+      if (!delta) continue;
+      const effect = document.createElement('span');
+      const favorable = Math.sign(delta) * (['fatigue', 'interest', 'slow'].includes(key) ? -1 : 1);
+      effect.className = 'pickup-effect ' + (favorable > 0 ? 'positive' : 'negative');
+      effect.textContent = `${pickupLabels[key] || key} ${delta > 0 ? '+' : ''}${Number(delta.toFixed(2))}${pickupUnits[key] || ''}`;
+      line.append(effect);
+    }
+    line.classList.toggle('pickup-special', changes.length > 0);
+    line.style.animation = 'none';
+    void line.offsetWidth;
+    line.style.animation = '';
     line.hidden = false;
     pickupUntil = state.elapsed + 1.25;
     updateHUD(state);
@@ -180,7 +199,7 @@ export function createUI() {
     }
     const active = state.boost > 0;
     const ready = state.charge >= 100 && !active;
-    $('boostLabel').textContent = active ? `가속 ${state.boost.toFixed(1)}초` : ready ? '부스터 준비' : '부스터';
+    $('boostLabel').textContent = active ? `SHIFT · 가속 ${state.boost.toFixed(1)}초` : ready ? 'SHIFT · 부스터 준비' : 'SHIFT · 부스터';
     $('boostBar').value = state.charge;
     $('boostBox').classList.toggle('run-ready', ready || active);
     $('boostTouch').style.setProperty('--charge', `${clamp(state.charge, 0, 100)}%`);

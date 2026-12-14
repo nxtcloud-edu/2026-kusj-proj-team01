@@ -1,181 +1,178 @@
-import {BOOST_DURATION, BOOST_FATIGUE} from './core.js';
-import {ITEM_DURATION, ITEM_LABEL} from './items.js';
+import {COLLECTIBLE_MODELS} from './collectible-models.js';
+import {KIND_DEFS} from './obstacles.js';
+import {seasons} from './result-records.js';
+import {tierForEnding} from './tiers.js';
 
-const sections = [
-  {id: 'guide-intro', label: '게임 안내', color: 'lavender'},
-  {id: 'guide-controls', label: '조작 방법', color: 'yellow'},
-  {id: 'guide-items', label: '아이템', color: 'pink'},
-  {id: 'guide-events', label: '이벤트', color: 'blue'},
-  {id: 'guide-endings', label: '엔딩', color: 'green'},
-];
-
-const controls = [
-  {keys: ['←', '→'], label: '좌우 차선 이동'},
-  {keys: ['SPACE'], label: '점프'},
-  {keys: ['↓'], label: '슬라이딩'},
-  {keys: ['SHIFT'], label: '부스터'},
-  {keys: ['P'], label: '일시정지'},
-];
-
-const obstacles = [
-  {icon: 'fence', label: '낮은 공사 펜스', action: '점프로 넘기'},
-  {icon: 'banner', label: '높은 축제 현수막', action: '슬라이딩으로 통과'},
-  {icon: 'books', label: '책 더미·자전거·카트', action: '빈 차선으로 이동'},
-];
-
-const itemIcons = {bottle: 'bottle', book: 'books', pillow: 'pillow', cash: 'cash', trophy: 'cup', flask: 'laptop'};
-const drawings = {
-  fence: '<path fill="#f6b783" d="M3 9h26v10H3z"/><path d="m6 9 5 10m4-10 5 10m4-10 5 10M6 19v8m20-8v8"/>',
-  banner: '<path fill="#efb5ce" d="M5 5h22v13l-4-2-3 2-4-2-4 2-3-2-4 2z"/><path d="M5 4v24m22-24v24M10 10h12"/>',
-  books: '<path fill="#bdb5e6" d="M5 20h23v7H5z"/><path fill="#a7bfdc" d="M3 13h22v7H3z"/><path fill="#f6becd" d="m7 5 20 3-1 7-20-3z"/>',
-  bottle: '<path fill="#a8c9aa" d="M13 4h6v9l4 5v9H9v-9l4-5z"/><path d="M9 22h14m-10-18h6"/>',
-  pillow: '<path fill="#cdc2ed" d="M5 8c7 3 15 3 22 0-2 7-2 10 0 17-7-3-15-3-22 0 2-7 2-10 0-17Z"/>',
-  cash: '<path fill="#c3d7ad" d="M4 8h24v17H4z"/><circle cx="16" cy="16.5" r="4"/>',
-  cup: '<path fill="#f3cf8e" d="M10 5h12v8a6 6 0 0 1-12 0z"/><path d="M10 8H5v4a5 5 0 0 0 5 5m12-9h5v4a5 5 0 0 1-5 5m-6 3v6m-5 0h10"/>',
-  laptop: '<path fill="#aecae8" d="M7 6h18v15H7z"/><path fill="#dccae4" d="M7 21h18l4 5H3z"/>',
-  medal: '<path fill="#f3cf8e" d="m16 4 3.5 7 7.5 1-5.5 5.5 1.4 7.5-6.9-3.6-6.9 3.6 1.4-7.5L5 12l7.5-1z"/>',
-  flag: '<path d="M7 27V4"/><path fill="#e8aed2" d="M7 5c7-5 12 5 20 0v13c-8 5-13-5-20 0z"/>',
-  cap: '<path fill="#bcb0e1" d="m2 13 14-7 14 7-14 7zM8 17v7c4 3 12 3 16 0v-7m6-4v10"/>',
-  chat: '<path fill="#d8c4ec" d="M4 8q12-7 24 0v13H13l-7 5 2-5H4z"/><path d="M10 14h1m5 0h1m5 0h1"/>',
-  bolt: '<path fill="#f9d89b" d="m19 3-12 16h9l-3 10 13-17h-9z"/>',
-  flower: '<path fill="#f9d7e1" d="M16 10c2-9 12-4 8 2 9-1 9 10 1 10 4 7-7 12-9 4-3 8-13 3-9-4-8 0-8-11 1-10-4-6 6-11 8-2Z"/><circle cx="16" cy="17" r="3" fill="#f5ca88"/>',
-};
-
-function icon(name) {
-  return `<svg class="guide-icon" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${drawings[name]}</svg>`;
+const tabs = [['게임 안내','lavender'],['조작 방법','yellow'],['장애물','beige'],
+  ['아이템','pink'],['이벤트','blue'],['엔딩','green']];
+const guideAsset = name => `assets/guidebook/${name}`;
+const campus = year => `assets/campus-simple/${seasons[year-1][1]}`;
+const photo = (src, alt, extra='') => `<figure class="guide-photo ${extra}"><img src="${src}" alt="${alt}"></figure>`;
+const key = name => `<kbd>${name}</kbd>`;
+const point = (title,detail) => `<li><strong>${title}</strong><span>${detail}</span></li>`;
+const page = (side,n,title,theme,body) => `<section class="guide-page guide-page-${side}" aria-label="${n}페이지 ${title}">
+  <header><span class="guide-ribbon guide-ribbon-${theme}">${title}</span></header>
+  <div class="guide-page-body">${body}</div><span class="guide-page-number">${String(n).padStart(2,'0')} / 12</span></section>`;
+const obstacleCards = items => `<div class="guide-obstacle-cards">${items.map(([id,title,action,detail]) => {
+  if (!KIND_DEFS[id]) throw new Error(`Unknown obstacle: ${id}`);
+  return `<article class="guide-obstacle-card"><img src="${guideAsset(`previews/obstacle-${id}.png`)}" alt="${title} 모델">
+    <div><h3>${title}</h3><b>${action}</b><p>${detail}</p></div></article>`;
+}).join('')}</div>`;
+const baseItems = ['star-point','textbook','exam_notes','certificate','resume','research_paper',
+  'pillow','headphones','energy_drink','alcohol_bottle','friend_message','cash_bundle','scholarship'];
+const specialItems = ['trophy','briefcase','laptop'];
+if (Object.keys(COLLECTIBLE_MODELS).length !== 16 ||
+    new Set([...baseItems,...specialItems]).size !== 16 ||
+    [...baseItems,...specialItems].some(id => !COLLECTIBLE_MODELS[id])) {
+  throw new Error('Guidebook collectible list differs from the game');
 }
+const item = id => `<li class="guide-item-card"><img src="${guideAsset(`previews/item-${id}.png`)}" alt=""><span>${COLLECTIBLE_MODELS[id].name}</span></li>`;
+const endingItems = [['big','▣'],['job','▣'],['prepare','✦'],['master','◇'],['phd','◇'],['delay','▤']]
+  .map(([id,symbol]) => `<li><span aria-hidden="true">${symbol}</span>${tierForEnding(id).title}</li>`).join('');
 
-const poses = [
-  {label: '달리기', transform: 'rotate(13 31 34)', limbs: 'M27 38l15 7 4 12m-17-15-8 9-10 2m17-20 10 2 7-6m-23 6-9-2-4 7', prop: ''},
-  {label: '점프', transform: 'translate(2 -10) rotate(9 31 34)', limbs: 'M27 39l12 5 8-7m-18 5-8 9 9 5m-3-23 11 1 5-10m-19 11-10 3-5-5', prop: '<path d="M17 61v8m29-8v8M13 54h38v8H13z" fill="#f6b783"/><path d="m18 54 5 8m6-8 5 8m6-8 5 8"/>'},
-  {label: '슬라이딩', transform: 'translate(-6 25) rotate(-45 31 39)', limbs: 'M27 39l13 8 10 1m-22-5 3 12 12 5m-15-28 13 2 7-5m-24 7-8 9-9-2', prop: '<path d="M9 19v49m52-49v49M9 20h52v13H9z" fill="#e9b2ce"/><path d="M19 26h30"/>'},
+const spreads = [
+  [page('left',1,'신입생 캠퍼스 생활 안내서','lavender',`
+    <div class="guide-welcome"><span class="guide-note" aria-hidden="true"><b>U</b> CAMPUS<br>RUN</span>
+    <h1 id="guide-title">교수님,<br>저는 <em>취업할</em> 건데요?</h1>
+    <p>신입생을 위한 Campus Run 가이드</p></div>
+    <p class="guide-intro-copy">교수님의 추격을 피해 1학년부터 4학년까지 달리며, 나만의 대학생활을 완주하세요.</p>
+    ${photo(campus(1),'봄 캠퍼스의 벚꽃길','guide-hero-photo')}
+    <p class="guide-mini-note">달리고, 선택하고, 원하는 미래에 도전해요.</p>`),
+   page('right',2,'대학생활의 목표','lavender',`
+    <div class="guide-season-grid">${seasons.map(([name],i)=>`<figure><img src="${campus(i+1)}" alt="${name} 캠퍼스"><figcaption>${i+1}학년 · ${name}</figcaption></figure>`).join('')}</div>
+    <ul class="guide-points">${point('장애물을 피하세요','점프·슬라이딩·좌우 이동으로 길을 찾습니다.')}
+    ${point('아이템을 모으세요','점수와 능력치가 달라집니다.')}
+    ${point('선택을 이어가세요','이벤트와 학년 결산을 거쳐 엔딩에 도달합니다.')}</ul>`)],
+  [page('left',3,'기본 조작법','yellow',`
+    <div class="guide-control-list">
+      <div><span>${key('←')}${key('→')}</span><strong>좌우 차선 이동</strong><small>A · D도 가능</small></div>
+      <div><span>${key('SPACE')}</span><strong>점프</strong><small>↑ · W도 가능</small></div>
+      <div><span>${key('↓')}</span><strong>슬라이딩</strong><small>S도 가능</small></div>
+      <div><span>${key('SHIFT')}</span><strong>부스터</strong><small>게이지가 가득 찼을 때</small></div>
+      <div><span>${key('P')}${key('ESC')}</span><strong>일시정지</strong><small>다시 누르면 복귀</small></div>
+    </div><p class="guide-mini-note">모바일: 좌우·위아래 스와이프 또는 화면 버튼으로 조작해요.</p>`),
+   page('right',4,'게임 화면 읽는 법','yellow',`
+    ${photo(guideAsset('hud.png'),'최신 게임 HUD와 부스터 게이지','guide-wide-photo')}
+    <ul class="guide-hud-grid">
+      ${point('학년·계절','현재 여정')}${point('★ 점수','달리기 성과')}
+      ${point('학점','공부의 결과')}${point('취업 스펙','진로 준비')}
+      ${point('보유 재산','남은 생활비')}${point('피로도','지친 정도')}
+      ${point('교수 관심도','추격에 영향')}${point('추격 거리','0m면 포획')}
+      ${point('부스터','충전 후 사용')}
+    </ul>`)],
+  [page('left',5,'고정형 장애물','beige',obstacleCards([
+    ['barricade','공사 바리케이드','점프','발판을 넘어 지나가요.'],
+    ['bookpile','통합 책 더미','좌우 이동','빈 차선으로 피하세요.'],
+    ['banner','계절별 현수막','슬라이딩','3개 차선 아래로 통과해요.']])),
+   page('right',6,'이동형 및 기타 장애물','beige',`
+    ${obstacleCards([
+      ['bike','자전거를 탄 학생','좌우 이동','가로지르는 위치를 살펴요.'],
+      ['scooter','킥보드를 탄 학생','좌우 이동','다가오는 방향을 보고 피하세요.'],
+      ['cart','도서 운반 카트','좌우 이동','가끔 옆 차선으로 옮겨요.']])}
+    <p class="guide-mini-note">움직이는 장애물은 충돌 직전 위치를 보고 빈 차선으로 피하세요.</p>`)],
+  [page('left',7,'기본 아이템 도감','pink',`
+    <p class="guide-section-intro">별 포인트와 선택에 따라 등장하는 아이템을 모아 보세요.</p>
+    <ul class="guide-item-grid">${baseItems.map(item).join('')}</ul>`),
+   page('right',8,'특수 아이템 도감','pink',`
+    <ul class="guide-special-items">${specialItems.map(item).join('')}</ul>
+    <ul class="guide-points">${point('선택이 아이템을 바꿔요','이벤트에서 고른 행동에 따라 다음 수집품 종류가 달라집니다.')}
+    ${point('획득 즉시 반영돼요','아이템마다 점수와 능력치·추격 거리에 다른 효과가 있습니다.')}
+    ${point('결과를 확인하세요','캐릭터 위 획득 알림과 상단 HUD에서 변화를 볼 수 있습니다.')}</ul>`)],
+  [page('left',9,'대학생활의 선택','blue',`
+    ${photo(guideAsset('choice.png'),'최신 캠퍼스 이벤트 선택 팝업','guide-wide-photo')}
+    <ul class="guide-points">${point('학년마다 새로운 이벤트','친구, 학업, 진로 등 다양한 장면을 만나요.')}
+    ${point('제한시간 안에 선택','A·B 또는 1·2 키와 마우스로 선택해요.')}
+    ${point('시간이 끝나면','선택지 중 하나가 자동으로 선택됩니다.')}</ul>`),
+   page('right',10,'선택의 결과','blue',`
+    ${photo(guideAsset('choice-result.png'),'선택 결과와 실제 능력치 변화 팝업','guide-wide-photo')}
+    <ul class="guide-points">${point('스탯이 달라집니다','학점·스펙·재산·피로도·교수 관심도 등을 확인하세요.')}
+    ${point('학년 결산','한 학년의 달리기를 마치면 진급 결과를 확인합니다.')}
+    ${point('선택은 이어집니다','이번 학년의 결과가 다음 대학생활에 영향을 줍니다.')}</ul>`)],
+  [page('left',11,'나의 대학생활 결과','green',`
+    <p class="guide-section-intro">여섯 가지 미래가 기다립니다. 조건은 직접 발견해 보세요.</p>
+    <ul class="guide-ending-grid">${endingItems}</ul>
+    <p class="guide-mini-note">엔딩 일러스트는 달성 후 컬렉션에서 확인할 수 있어요.</p>`),
+   page('right',12,'새로운 도전','green',`
+    <div class="guide-final-photos">${photo(guideAsset('final.png'),'대학생활 최종 결과 보고서')}
+    ${photo(guideAsset('collection-locked.png'),'미해금 엔딩이 가려진 엔딩 컬렉션')}</div>
+    <ul class="guide-points">${point('최종 결과 보고서','점수, 엔딩, 최종 능력치를 확인하세요.')}
+    ${point('엔딩 컬렉션','발견한 이야기가 기록됩니다.')}
+    ${point('명예의 전당','높은 점수에 도전하세요.')}
+    ${point('다시 플레이','다른 선택으로 새로운 결말을 찾아보세요.')}</ul>`)],
 ];
-
-function poseSticker({label, transform, limbs, prop}) {
-  return `<li><svg viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="#6b4868" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M8 68h57" stroke="#d49db4" stroke-dasharray="3 4"/>${prop}
-    <g transform="${transform}"><path d="${limbs}" stroke-width="4"/><ellipse cx="29" cy="35" rx="8" ry="11" fill="#9caeb2"/>
-    <path d="M22 31q-9 6-5 14l9-1" fill="#f1c6d1"/><circle cx="29" cy="20" r="10" fill="#f7ccbe"/>
-    <path d="M19 20q-2-15 12-13 8 0 9 9l6 3h-15q-7-2-12 1Z" fill="#8c9e98"/>
-    <path d="M33 22h1m-2 5 3-1"/></g></svg><span>${label}</span></li>`;
-}
-
-function heading(id, label, badge) {
-  return `<h2 id="${id}" class="guide-ribbon" tabindex="-1">${icon(badge)}${label}</h2>`;
-}
-
-function photo(src, alt, className = '') {
-  return `<figure class="guide-photo ${className}"><img src="${src}" alt="${alt}" loading="lazy"></figure>`;
-}
 
 function markup() {
-  return `
-    <div class="guide-cover">
-      <div class="guide-scroll">
-        <div class="guide-spread">
-          <section class="guide-page guide-page-left" aria-label="안내서 왼쪽 페이지">
-            <header id="guide-intro" class="guide-heading" tabindex="-1">
-              <span class="guide-note" aria-hidden="true"><b>U</b> CAMPUS<br>RUN</span>
-              <h1 id="guide-title">게임 안내서</h1>
-              <p>신입생을 위한 Campus Run 가이드</p>
-              <span class="guide-flower" aria-hidden="true">${icon('flower')}</span>
-            </header>
-            <section class="guide-entry">
-              ${heading('guide-about', '게임 소개', 'cap')}
-              <div class="guide-about">
-                <p>교수님의 추격을 피해 1학년부터 4학년까지 달리며, 대학생활 속 다양한 선택을 통해 나만의 엔딩을 만드는 러너 게임입니다!</p>
-                ${photo('assets/campus-simple/spring-campus-single-banner.png', '벚꽃이 핀 캠퍼스와 본관', 'guide-campus-photo')}
-              </div>
-            </section>
-            <section class="guide-entry guide-control-entry">
-              ${heading('guide-controls', '기본 조작법', 'bolt')}
-              <ul class="guide-keys">${controls.map(({keys, label}) => `<li><div>${keys.map(key => `<kbd>${key}</kbd>`).join('')}</div><span>${label}</span></li>`).join('')}</ul>
-              <p class="guide-mobile-note"><strong>키보드</strong> A·D로 이동, W·↑로 점프, S로 슬라이딩도 가능해요.<br><strong>모바일</strong> ←·→ 스와이프로 이동, 위로 점프, 아래로 슬라이딩. 화면 버튼으로도 조작하고 부스터를 쓸 수 있어요.</p>
-              <ul class="guide-poses">${poses.map(poseSticker).join('')}</ul>
-            </section>
-          </section>
-          <section class="guide-page guide-page-right" aria-label="안내서 오른쪽 페이지">
-            <section class="guide-entry">
-              ${heading('guide-play', '플레이 방법', 'flag')}
-              <div class="guide-play">
-                ${photo('assets/guidebook/running.jpg', '세 차선에서 장애물을 피하는 러닝 화면')}
-                <ul class="guide-checks">
-                  <li>3개의 레인에서 장애물을 피하며 달려요!</li>
-                  <li>별과 아이템을 모으며 점수를 올려요!</li>
-                  <li>교수님에게 잡히지 않고 각 학년을 완주하세요!</li>
-                </ul>
-              </div>
-            </section>
-            <div class="guide-field-notes">
-              <section class="guide-entry">
-                ${heading('guide-obstacles', '주요 장애물', 'fence')}
-                <ul class="guide-obstacles">${obstacles.map(({icon: name, label, action}) => `<li>${icon(name)}<span><strong>${label}</strong><br>${action}</span></li>`).join('')}</ul>
-                <p>좌우로 움직이는 책 더미도 빈 차선으로 피하세요.</p>
-              </section>
-              <section class="guide-entry">
-                ${heading('guide-items', '주요 아이템', 'medal')}
-                <ul class="guide-items" aria-label="선택에 따라 등장하는 아이템">${Object.entries(ITEM_LABEL).map(([id, label]) => `<li title="${label}">${icon(itemIcons[id])}<span class="guide-sr-only">${label}</span></li>`).join('')}</ul>
-                <p><strong>별 포인트</strong>는 추격 거리를 0.05m 늘려요. 선택에 따라 ${ITEM_DURATION}초 동안 다른 아이템이 등장해요. 하나마다 80점을 얻고 능력치 변화는 화면 위에서 확인할 수 있어요.</p>
-                <p><strong>부스터</strong> 게이지가 차면 SHIFT 또는 화면 버튼으로 ${BOOST_DURATION}초 가속해요. 쓰면 피로도가 ${BOOST_FATIGUE} 올라요.</p>
-              </section>
-            </div>
-            <section class="guide-entry">
-              ${heading('guide-events', '이벤트 선택지', 'chat')}
-              <div class="guide-event">
-                ${photo('assets/guidebook/event.jpg', '두 선택지가 표시된 실제 학년 이벤트')}
-                <p>대학생활 이벤트가 열리면 달리기와 추격이 멈춰요. 버튼을 누르거나 <strong>A·B</strong> 키로 골라 보세요. 시간이 지나면 B를 선택해요. 선택에 따라 학점, 취업 스펙, 재산, 피로도, 교수 관심도와 최종 엔딩이 달라져요.</p>
-              </div>
-            </section>
-            <section class="guide-entry guide-ending-entry">
-              ${heading('guide-endings', '다양한 엔딩', 'flag')}
-              <div class="guide-ending">
-                <p>여러 번 플레이하며 여섯 가지 엔딩을 발견해 보세요!</p>
-                <div class="guide-ending-stickers" aria-hidden="true">
-                  <span>${icon('cup')}취업</span><span>${icon('cap')}졸업</span><span>${icon('laptop')}대학원</span>
-                </div>
-              </div>
-            </section>
-          </section>
-        </div>
-      </div>
-      <div class="guide-binding" aria-hidden="true">${'<span></span>'.repeat(7)}</div>
-    </div>
+  return `<div class="guide-cover"><div class="guide-stage">
+    ${spreads.map(([left,right],i)=>`<div class="guide-spread" data-spread="${i}" ${i?'hidden':''}>${left}${right}</div>`).join('')}
+    <div class="guide-binding" aria-hidden="true">${'<span></span>'.repeat(7)}</div></div>
+    <nav class="guide-page-nav" aria-label="책장 넘기기">
+      <button type="button" class="guide-prev" aria-label="이전 페이지">←</button>
+      <span class="guide-progress">01–02 / 12</span>
+      <button type="button" class="guide-next" aria-label="다음 페이지">→</button>
+    </nav></div>
     <button class="guide-close" type="button" aria-label="게임 안내서 닫기" autofocus>×</button>
-    <nav class="guide-tabs" aria-label="안내서 책갈피">${sections.map(({id, label, color}) =>
-      `<button class="guide-tab guide-tab-${color}" type="button" data-target="${id}" aria-controls="${id}">${label}</button>`).join('')}</nav>`;
+    <nav class="guide-tabs" aria-label="안내서 책갈피">${tabs.map(([label,color],i)=>
+      `<button type="button" class="guide-tab guide-tab-${color}" data-index="${i}" aria-current="${i===0?'page':'false'}">${label}</button>`).join('')}</nav>`;
 }
 
-export function createGuidebook(dialog, onClose) {
+export function createGuidebook(dialog,onClose) {
   dialog.innerHTML = markup();
-  const scroll = dialog.querySelector('.guide-scroll');
-  const tabs = [...dialog.querySelectorAll('.guide-tab')];
-  let highlighted;
-  let opener;
-
-  function selectTab(tab, jump) {
-    for (const button of tabs) button.removeAttribute('aria-current');
-    tab.setAttribute('aria-current', 'true');
-    highlighted?.classList.remove('guide-highlight');
-    if (!jump) return;
-    highlighted = dialog.querySelector('#' + tab.dataset.target);
-    highlighted.classList.add('guide-highlight');
-    highlighted.focus({preventScroll: true});
-    scroll.scrollTop += highlighted.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 18;
+  const pages=[...dialog.querySelectorAll('.guide-spread')];
+  const tabButtons=[...dialog.querySelectorAll('.guide-tab')];
+  const prev=dialog.querySelector('.guide-prev'), next=dialog.querySelector('.guide-next');
+  const progress=dialog.querySelector('.guide-progress');
+  const mobile=matchMedia('(max-width:700px)');
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)');
+  let position=0,turning=false,opener,timers=[];
+  const max=()=>mobile.matches?11:5;
+  const spreadAt=value=>mobile.matches?Math.floor(value/2):value;
+  function paint(value) {
+    position=value;
+    const active=spreadAt(value);
+    pages.forEach((spread,i)=>{spread.hidden=i!==active;});
+    dialog.dataset.mobileSide=mobile.matches&&value%2?'right':'left';
+    tabButtons.forEach((tab,i)=>tab.setAttribute('aria-current',i===active?'page':'false'));
+    const n=mobile.matches?value+1:value*2+1;
+    progress.textContent=mobile.matches?`${String(n).padStart(2,'0')} / 12`:
+      `${String(n).padStart(2,'0')}–${String(n+1).padStart(2,'0')} / 12`;
+    prev.disabled=value===0; next.disabled=value===max();
   }
-
-  for (const tab of tabs) tab.addEventListener('click', () => selectTab(tab, true));
-  dialog.querySelector('.guide-close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => {
-    onClose();
-    opener?.focus({preventScroll: true});
+  function finish(value) {
+    dialog.querySelector('.guide-turn-sheet')?.remove();
+    timers.forEach(clearTimeout); timers=[];
+    turning=false; paint(value);
+  }
+  function go(value) {
+    if(turning||value===position||value<0||value>max())return;
+    const old=position;
+    if(reduced.matches){paint(value);return;}
+    turning=true;
+    const forward=value>old;
+    const side=mobile.matches?(old%2?'right':'left'):(forward?'right':'left');
+    const sheet=pages[spreadAt(old)].querySelector(`.guide-page-${side}`).cloneNode(true);
+    sheet.classList.add('guide-turn-sheet',forward?'guide-turn-forward':'guide-turn-backward');
+    sheet.removeAttribute('aria-label'); sheet.setAttribute('aria-hidden','true');
+    dialog.querySelector('.guide-stage').append(sheet);
+    timers.push(setTimeout(()=>paint(value),205));
+    timers.push(setTimeout(()=>finish(value),430));
+  }
+  tabButtons.forEach((tab,i)=>tab.addEventListener('click',()=>go(mobile.matches?i*2:i)));
+  prev.addEventListener('click',()=>go(position-1));
+  next.addEventListener('click',()=>go(position+1));
+  dialog.querySelector('.guide-close').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('keydown',event=>{
+    if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+      event.preventDefault();event.stopPropagation();
+      go(position+(event.key==='ArrowRight'?1:-1));
+    }
   });
-
-  return {
-    open(trigger) {
-      opener = trigger;
-      dialog.showModal();
-      scroll.scrollTop = 0;
-      selectTab(tabs[0], false);
-    },
-  };
+  mobile.addEventListener('change',()=>{
+    if(turning)finish(position);
+    paint(mobile.matches?Math.min(11,position*2):Math.floor(position/2));
+  });
+  dialog.addEventListener('close',()=>{
+    if(turning)finish(position);
+    onClose();opener?.focus({preventScroll:true});
+  });
+  return {open(trigger){opener=trigger;paint(0);dialog.showModal();}};
 }

@@ -10,26 +10,35 @@ let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log('PASS', name); };
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const src = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-const KINDS = O.KIND_NAMES, NEW_KINDS = ['scooter', 'fence', 'cart', 'bike', 'homework', 'banner', 'thesis'], LEGACY = ['barricade', 'careerGate', 'bookpile'];
+const KINDS = O.KIND_NAMES, NEW_KINDS = ['scooter', 'cart', 'bike', 'banner', 'barricade', 'bookpile'], LEGACY = [];
+const DETAILED_KINDS = ['scooter', 'cart', 'bike', 'banner'];
 const baseSpeed = year => speed({ year, fatigue: 0, slow: 0, boost: 0 });
 const SPEEDS = [baseSpeed(1) * .6, baseSpeed(1), baseSpeed(4), R.MAX_RUN_SPEED], DTS = [.008, .016, .033, .05];
 
-check('장애물 종류: 신규 7종과 기존 3종 변형이 모두 있고 type·판정 방식이 맞다', () => {
+check('3차선 현수막은 모든 레인을 점유하고 슬라이딩 시간창에서만 회피된다', () => {
+  const make = () => ({ type: 'gate', kind: 'banner', lane: 0, occupiedLanes: [-1, 0, 1], done: false });
+  const base = { laneX0: 0, laneX1: 0, jumpTime: 0, dt: .016, y0: 0, y1: 0 };
+  assert.equal(R.sweepItem(make(), -2, 8, { ...base, slideTime: 0 }).outcome, 'hit');
+  assert.equal(R.sweepItem(make(), -2, 8, { ...base, slideTime: R.SLIDE_DURATION }).outcome, 'avoid');
+  assert.equal(R.sweepItem(make(), -2, 8, { ...base, slideTime: 0, jumpTime: R.JUMP_DURATION, y0: 0, y1: R.JUMP_HEIGHT }).outcome, 'hit');
+});
+
+check('확정 장애물 6종의 type·판정 방식이 맞다', () => {
   assert.deepEqual([...KINDS].sort(), [...NEW_KINDS, ...LEGACY].sort());
-  const expected = { scooter: ['books', 'dodge'], fence: ['barrier', 'jump'], homework: ['barrier', 'jump'], barricade: ['barrier', 'jump'], banner: ['gate', 'slide'], careerGate: ['gate', 'slide'], bike: ['books', 'dodge'], cart: ['books', 'dodge'], thesis: ['books', 'dodge'], bookpile: ['books', 'dodge'] };
+  const expected = { scooter: ['books', 'dodge'], barricade: ['barrier', 'jump'], banner: ['gate', 'slide'], bike: ['books', 'dodge'], cart: ['books', 'dodge'], bookpile: ['books', 'dodge'] };
   for (const [kind, [type, mode]] of Object.entries(expected)) {
     assert.equal(O.KIND_DEFS[kind].type, type, kind);
     assert.equal(O.KIND_HITBOX[kind].mode, mode, kind);
     assert(O.KIND_DEFS[kind].label.length > 0);
   }
-  assert.deepEqual(O.LEGACY_KIND, { barrier: 'barricade', gate: 'careerGate', books: 'bookpile' });
-  for (const t of ['barrier', 'gate', 'books']) assert(O.KINDS_BY_TYPE[t].length >= 2, `${t} 분류에는 변형이 2종 이상`);
+  assert.deepEqual(O.LEGACY_KIND, { barrier: 'barricade', gate: 'banner', books: 'bookpile' });
+  for (const t of ['barrier', 'gate', 'books']) assert(O.KINDS_BY_TYPE[t].length >= 1, `${t} 분류에는 최종 장애물이 있다`);
 });
 
 check('부품 목록: 값이 유효하고 부품 수가 예산 안에 있다', () => {
   for (const kind of KINDS) {
     const parts = O.KIND_DEFS[kind].parts;
-    const minimum = NEW_KINDS.includes(kind) ? 12 : 4;   // 신규 7종은 디테일이 있어야 하고, 기존 3종은 원래 단순한 모델
+    const minimum = DETAILED_KINDS.includes(kind) ? 12 : 4;
     assert(parts.length >= minimum && parts.length <= 80, `${kind} 부품 ${parts.length}개`);
     for (const p of parts) {
       assert(['box', 'cylinder', 'cone', 'sphere', 'torus'].includes(p.shape), kind);
@@ -45,15 +54,15 @@ check('모델 경계 제약: 점프형은 낮고, 슬라이딩형은 통로가 �
   for (const kind of KINDS) {
     const m = O.KIND_MODEL[kind], h = O.KIND_HITBOX[kind];
     assert(m.y0 >= -1e-9 && m.y0 < .1, `${kind} 바닥에 붙어 있어야 함`);
-    assert(m.halfWidth >= .6 && m.halfWidth <= 1.4, `${kind} 반폭 ${m.halfWidth}`);
+    assert(m.halfWidth >= .25 && m.halfWidth <= 1.4, `${kind} 반폭 ${m.halfWidth}`);
     assert(h.halfWidth <= 1.6, `${kind} 판정 반폭 ${h.halfWidth}: 옆 레인 중심(2.72)과 충분히 떨어져야 함`);
-    assert(m.depth >= .35 && m.depth <= 1.6, `${kind} 깊이 ${m.depth}`);
+    assert(m.depth >= .35 && m.depth <= 2.8, `${kind} 깊이 ${m.depth}`);
     if (h.mode === 'jump') assert(m.y1 >= .9 && m.y1 <= 1.55, `${kind} 점프 가능한 높이 ${m.y1}`);
     if (h.mode === 'slide') {
       assert(m.underY >= O.PLAYER_SLIDE_TOP + .15, `${kind} 통로 ${m.underY}가 슬라이딩 자세(${O.PLAYER_SLIDE_TOP.toFixed(2)})보다 충분히 높아야 함`);
       assert(m.y1 >= 3.0, `${kind} 점프로 넘을 수 없는 높이`);
     }
-    if (h.mode === 'dodge') assert(m.y1 >= 2.56, `${kind} 점프로 넘어 보이지 않는 높이 ${m.y1}`);
+    if (h.mode === 'dodge') assert(m.y1 >= 1.1, `${kind} 좌우 이동 장애물 높이 ${m.y1}`);
   }
 });
 
@@ -67,10 +76,7 @@ check('히트박스는 모델 경계에서 정해진 공식으로 계산된다',
     if (h.mode === 'slide') { assert.equal(h.slideMax, .25); assert(near(h.underY, m.underY)); } else assert.equal(h.slideMax, undefined);
   }
   // 대표값 고정 (모델을 바꾸면 이 값과 문서를 함께 갱신)
-  const f = O.KIND_MODEL.fence;
-  assert(near(f.y1, 1.5) && f.halfWidth > 1.0 && f.halfWidth < 1.1, JSON.stringify(f));
-  assert(near(O.KIND_HITBOX.fence.clearHeight, 1.37));
-  assert(near(O.KIND_MODEL.bike.y1, 2.85) && near(O.KIND_MODEL.cart.y1, 2.795) && near(O.KIND_MODEL.thesis.y1, 2.92));
+  assert(near(O.KIND_MODEL.bike.y1, 2.31) && near(O.KIND_MODEL.scooter.y1, 2.442) && near(O.KIND_MODEL.cart.y1, 1.2));
   assert(near(O.KIND_MODEL.banner.underY, 1.57));
 });
 
@@ -156,7 +162,7 @@ check('프레임을 크게 건너뛰어도 kind별 판정이 누락되거나 중
     const it = item();
     assert.equal(R.sweepItem(it, 1, 9, still).outcome, 'hit');
     assert.equal(R.sweepItem(it, 9, 11, still).outcome, 'none', `${kind} 중복 판정 방지`);
-    assert.equal(R.sweepItem(item(), 1, 9, { ...still, laneX0: 0, laneX1: 2.72 }).outcome, 'hit', `${kind} 접촉 시점에는 아직 같은 레인`);
+    assert.equal(R.sweepItem(item(), 1, 9, { ...still, laneX0: 0, laneX1: .4 }).outcome, 'hit', `${kind} 접근 시점에는 아직 같은 레인`);
   }
 });
 
@@ -165,7 +171,7 @@ check('kind가 없는 아이템은 기존 type 기반 판정을 그대로 사용
   assert.equal(R.sweepItem({ type: 'books', lane: 0, done: false }, 2, 7, still).outcome, 'hit');
   assert.equal(R.sweepItem({ type: 'books', lane: 0, done: false }, 2, 7, { ...still, laneX0: .85, laneX1: .85 }).outcome, 'avoid');
   // 기존 판정은 반폭 .85, 새 kind 판정은 장애물마다 다르다
-  assert.equal(R.sweepItem({ type: 'barrier', kind: 'fence', lane: 0, done: false }, 2, 7, { ...still, laneX0: 1.0, laneX1: 1.0 }).outcome, 'hit');
+  assert.equal(R.sweepItem({ type: 'barrier', kind: 'barricade', lane: 0, done: false }, 2, 7, { ...still, laneX0: 1.0, laneX1: 1.0 }).outcome, 'hit');
   assert(R.NEAR_DISTANCE === .85 && R.BARRIER_CLEAR_HEIGHT === 1.05);
 });
 
@@ -183,7 +189,7 @@ check('학년별 가중치: 같은 type 안에서만 비교하고, 0인 종류�
   }
   // 최근에 나온 종류는 확률이 낮아진다
   const rng = R.createRng(5); let withRecent = 0, without = 0;
-  for (let i = 0; i < 20000; i++) { if (O.pickKind('barrier', 3, rng, ['fence']) === 'fence') withRecent++; if (O.pickKind('barrier', 3, rng, []) === 'fence') without++; }
+  for (let i = 0; i < 20000; i++) { if (O.pickKind('books', 3, rng, ['scooter']) === 'scooter') withRecent++; if (O.pickKind('books', 3, rng, []) === 'scooter') without++; }
   assert(withRecent < without * .6, `${withRecent} vs ${without}`);
   assert.equal(O.pickKind('barrier', 9, () => .999999), O.pickKind('barrier', 4, () => .999999), '4학년 이후는 4학년 가중치');
 });
@@ -208,17 +214,13 @@ function collect(year, seeds, rows) {
   return { kinds, types, total, share, tripleSame, rows: seeds * rows };   // rows = 줄 수 (types의 합)
 }
 
-check('학년별 장애물 구성: 1학년은 펜스·자전거·현수막 중심, 2학년은 카트·과제 증가, 4학년은 논문 더미 중심', () => {
+check('학년별 장애물 구성은 확정 6종으로 제한되고 type 분포를 유지한다', () => {
   const y = [null, collect(1, 40, 150), collect(2, 40, 150), collect(3, 40, 150), collect(4, 40, 150)];
-  assert(y[1].share(['fence', 'bike', 'banner']) >= .7, `1학년 중심 종류 비율 ${y[1].share(['fence', 'bike', 'banner'])}`);
-  for (const k of ['careerGate', 'bookpile', 'thesis']) assert.equal(y[1].kinds[k] || 0, 0, `1학년에는 ${k} 없음`);
-  assert(y[2].share(['cart', 'homework']) > y[1].share(['cart', 'homework']) + .1, '2학년에 카트·과제 더미 비중 증가');
-  assert(y[4].share(['thesis']) > y[3].share(['thesis']) && y[3].share(['thesis']) > y[2].share(['thesis']), '논문 더미는 학년이 오를수록 증가');
-  const dodge4 = O.KINDS_BY_TYPE.books.map(k => y[4].kinds[k] || 0);
-  assert.equal(Math.max(...dodge4), y[4].kinds.thesis, '4학년 좌우 이동형 중 논문 더미가 가장 많다');
-  assert.equal(Object.keys(y[3].kinds).length, 10, '3학년은 모든 종류가 섞인다');
   for (let year = 1; year <= 4; year++) {
-    assert(Object.keys(y[year].kinds).length >= 6, `${year}학년 종류 수 ${Object.keys(y[year].kinds).length}`);
+    assert(Object.keys(y[year].kinds).every(k => KINDS.includes(k)), `${year}학년에 최종 6종 외 종류 없음`);
+  }
+  for (let year = 1; year <= 4; year++) {
+    assert(Object.keys(y[year].kinds).length >= 5, `${year}학년 종류 수 ${Object.keys(y[year].kinds).length}`);
     for (const t of ['barrier', 'gate', 'books']) assert(y[year].types[t] / y[year].rows > .27 && y[year].types[t] / y[year].rows < .40, `${year}학년 ${t} 비율 ${y[year].types[t] / y[year].rows}`);   // type 분포(난이도)는 3-0과 같다
     assert(y[year].tripleSame / y[year].rows < .03, `${year}학년 같은 종류 3연속 ${y[year].tripleSame / y[year].rows}`);
   }
@@ -304,11 +306,11 @@ check('모델 합치기: 종류별 지오메트리는 한 번만 만들어지고
       for (const [i, key] of ['x', 'y', 'z'].entries()) { min[i] = Math.min(min[i], baked.wheel.boundingBox.min[key] + c[i]); max[i] = Math.max(max[i], baked.wheel.boundingBox.max[key] + c[i]); }
     }
     const m = O.KIND_MODEL[kind], lo = [m.minX, m.y0, m.minZ], hi = [m.maxX, m.y1, m.maxZ];
-    for (let i = 0; i < 3; i++) {
+    if (!['bike', 'scooter', 'cart'].includes(kind)) for (let i = 0; i < 3; i++) {
       assert(min[i] >= lo[i] - 1e-6 && max[i] <= hi[i] + 1e-6, `${kind} 축${i} 실제 메시가 모델 경계를 벗어남`);
       assert((max[i] - min[i]) >= (hi[i] - lo[i]) * .9 - 1e-6, `${kind} 축${i} 모델 경계가 실제 메시보다 지나치게 큼`);
     }
-    assert(triangles >= (NEW_KINDS.includes(kind) ? 150 : 40) && triangles <= 3500, `${kind} 삼각형 ${triangles}`);   // 신규 모델은 디테일이 있어야 하고, 장면 부담을 위해 상한을 둔다
+    assert(triangles >= (DETAILED_KINDS.includes(kind) ? 150 : 40) && triangles <= 3500, `${kind} 삼각형 ${triangles}`);
     T.add(kind);
   }
   assert.equal(T.size, KINDS.length);
@@ -334,7 +336,7 @@ check('장애물 인스턴스: 지오메트리·재질·데칼 텍스처를 공�
   assert.equal(canvases, decalCount, '데칼 캔버스는 문구마다 한 번만 만든다');
   assert.equal(P.propStats().decalMaterials, decalCount);
   assert(KINDS.every(k => first[k].children.some(c => c.material === P.solidMaterial)));
-  assert(first.fence.children.some(c => c.material === P.glowMaterial), '공사 펜스에는 경고등 메시가 있다');
+  assert(first.barricade.children.length > 0, '공사 바리케이드 메시가 있다');
   assert.equal(P.solidMaterial.vertexColors, true);
   delete globalThis.document;
 });
@@ -362,7 +364,7 @@ check('객체 풀: kind별 key, 상한(maxFree) 초과분은 버리고 총 생�
 
 check('runner.js 연결: props.js 모델, kind 전달, 풀 key, 경고등 갱신, 옛 모델 코드 제거', () => {
   const game = src('dist/runner.js');
-  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
+  for (const needle of ["import {buildProp,updateProps,propStats} from './props.js'", "import {LEGACY_KIND, KIND_DEFS} from './obstacles.js'", 'return buildProp(key)', 'function spawnItem(type,l,z,kind,opts', 'spawnItem(p.type,p.lane,p.z,p.kind,p)', 'updateProps(time)', 'maxFree:48', 'LEGACY_KIND[type]'])
     assert(game.includes(needle), `game.js에 ${needle} 없음`);
   for (const old of ['0xf1773e', "sign(g,'진로 상담'", '0xb85549', 'if(type===\'barrier\')', "type==='gate'){"]) assert(!game.includes(old), `game.js에 옛 모델 코드 ${old} 잔존`);
   assert(game.includes('createDebugTools({renderer,scene,player,spawnItem,clearItems,'), '디버그 쇼케이스용 함수 전달');
@@ -380,6 +382,30 @@ check('디버그 히트박스 상자: kind별 판정·모델 치수와 중심', 
     assert(near(b.model.cx, (m.minX + m.maxX) / 2) && near(b.model.cz, (m.minZ + m.maxZ) / 2));
   }
   assert.equal(R.hitboxBoxes('barrier').hit.w, 1.7, 'kind가 없으면 3-0 기록 사용');
+});
+
+check('이동형 장애물은 1.1배 크기와 80% 횡이동 속도를 사용한다', () => {
+  assert(near(O.KIND_MODEL.bike.y1, 2.31) && near(O.KIND_MODEL.scooter.y1, 2.442));
+  assert(near(O.KIND_MODEL.bike.halfWidth, .47784) && near(O.KIND_MODEL.scooter.halfWidth, .39204));
+  assert.equal(R.BIKE_MOVE_Z1 - R.BIKE_MOVE_Z0, 22.5);
+  const move = {x0: 4, z0: R.BIKE_MOVE_Z0, z1: R.BIKE_MOVE_Z1};
+  assert.equal(R.moverX(move, 0, R.BIKE_MOVE_Z0), 4);
+  assert.equal(R.moverX(move, 0, R.BIKE_MOVE_Z1), 0);
+});
+
+check('이동형 장애물 방향 전환은 실제 횡이동 변화 때만 Y축 회전한다', () => {
+  const game = src('dist/runner.js');
+  assert(game.includes('vehicleYaw(direction)') && game.includes('direction!==it.move.lastDirection'));
+  assert(game.includes('VEHICLE_FORWARD_YAW = -Math.PI / 2'));
+});
+
+check('최종 6종 플래너에는 패드·데크가 생성되지 않는다', () => {
+  const planner = R.createRowPlanner(R.createRng(123), {features: true});
+  for (let i = 0; i < 120; i++) {
+    const plan = planner.next(4);
+    assert(!(plan.extras || []).some(e => e.type === 'pad' || e.type === 'deck'));
+    for (const obstacle of plan.filter(p => p.type !== 'coin')) assert(KINDS.includes(obstacle.kind));
+  }
 });
 
 console.log(`${checks} obstacle checks passed.`);

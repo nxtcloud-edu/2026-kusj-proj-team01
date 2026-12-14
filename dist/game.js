@@ -1,5 +1,5 @@
 import {showPrologue} from './prologue.js';
-import {newGame, tick, apply, ending, useBoost, YEAR_NAMES} from './core.js';
+import {newGame, tick, apply, ending, finalScore, useBoost, YEAR_NAMES} from './core.js';
 import {getScenario, resolve} from './scenarios.js';
 import {createRunner, runnerKeyActions} from './runner.js';
 import {createUI} from './ui.js';
@@ -8,8 +8,10 @@ import {createGuidebook} from './guidebook.js';
 import {createResultsScreens} from './results-ui.js';
 import {readResults, saveResult, snapshotStats, yearReport} from './result-records.js';
 import {readItemTest} from './item-test.js';
+import {readProfessorTest} from './professor-test.js';
 
 const itemTest = readItemTest(location.search);
+const professorTest = readProfessorTest(location.search);
 let state = newGame();
 let lastFrame = 0;
 let event, eventRemaining = 0, eventLimit = 7;
@@ -35,7 +37,7 @@ const front = createFrontScreens(document.getElementById('frontScreens'), {
   start: selected => {
     student = selected;
     runner.setStudent(student);
-    if (itemTest) { start(); return; }
+    if (itemTest || professorTest) { start(); return; }
     state.mode = 'prologue';
     showPrologue(student, start);
   },
@@ -225,11 +227,15 @@ function finish(caught = false) {
   ui.sfx(caught ? 'lose' : 'success');
   const graduated = !caught && result.id !== 'delay';
   const report = yearReport(state, state.year, yearOpening, caught ? 'caught' : graduated ? 'graduated' : 'deferred', student);
-  const run = {...report, caught, graduated, result, years: [...completedYears, report]};
-  saveResult(records, run);
+  const run = {...report, baseScore: report.score, score: finalScore(report.score, result.id),
+    caught, graduated, result, years: [...completedYears, report]};
   ui.clearModal();
   ui.updateHUD(state);
-  results.showYear(report, () => results.showEnding(result, student, () => results.showFinal(run, records)));
+  results.showYear(report, () => results.showRegistration(run, nickname => {
+    if (!saveResult(records, run, nickname)) return false;
+    results.showEnding(result, student, () => results.showFinal(run, records));
+    return true;
+  }));
 }
 
 function showCompletedYear() {
@@ -281,7 +287,7 @@ function renderFrame(time) {
   lastFrame = time;
   switch (state.mode) {
     case 'running':
-      if (itemTest) {
+      if (itemTest || professorTest) {
         state.elapsed += dt;
         runner.step(state, dt);
         break;

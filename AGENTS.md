@@ -33,3 +33,9 @@
 2. `node scripts/serve.mjs`로 실행한 뒤 새 기능과 연결된 기존 흐름을 플레이한다. 예를 들어 화면이나 입력을 바꿨다면 시작, 조작, 선택 화면까지 확인한다. 검증이 막힌 항목은 PR에 남긴다.
 3. `git diff --check`와 `git status --short`로 범위와 새 파일 누락을 확인한다. PR에 변경 이유, 공용 인터페이스 영향, 확인한 테스트와 재현 방법을 적는다.
 4. `main`에는 PR로 반영한다. `Campus Run checks` 결과와 실제 플레이를 확인한 뒤 병합하며, 병합 전에 겹친 변경이 있으면 해당 담당자와 의도를 확인하고 두 변경을 함께 검증한다.
+## Visual verification
+
+- Use `node scripts/visual-check.mjs --target=<target>` for browser-based checks.
+- A visual check is complete only when screenshots are captured from the running game, not when an HTTP response alone succeeds.
+- Inspect generated PNGs and record direction, scale, ground contact, materials, collision pose, and state transitions.
+- Keep visual artifacts under `test-artifacts/`; they are local-only and must not be committed.

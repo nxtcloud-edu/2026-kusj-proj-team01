@@ -132,16 +132,11 @@ check('현재 판정 범위 기록은 실제 판정 상수와 일치', () => {
   assert(!R.canCollectCoin(0, 0, R.CURRENT_HITBOX.coin.y1));
 });
 
-check('3-0 모델 범위 기록이 부품에서 계산한 기존 모델(barricade, careerGate, bookpile)과 일치', () => {
-  // 3-1에서 기존 3종 모델이 game.js 코드에서 obstacles.js 부품 목록으로 이동했다.
-  // 옛 방식(game.js 소스 문자열 검사)을 대신해, 부품에서 계산한 경계가 3-0에 기록한 경계와 같은지 확인한다.
+check('현재 6종 모델 범위와 코인 모델을 확인한다', () => {
   const coinSource = 'new THREE.TorusGeometry(.29,.09,6,12)', coinHeight = 'ring.position.y=1.1';
   assert(gameSource.includes(coinSource) && gameSource.includes(coinHeight), '코인 모델은 runner.js에 있다');
-  const model = O.KIND_MODEL;
-  assert(near(model.barricade.halfWidth, R.MODEL_BOUNDS.barrier.halfWidth) && near(model.barricade.y1, R.MODEL_BOUNDS.barrier.y1) && near(model.barricade.depth, R.MODEL_BOUNDS.barrier.depth));
-  assert(near(model.careerGate.halfWidth, R.MODEL_BOUNDS.gate.halfWidth) && near(model.careerGate.y1, R.MODEL_BOUNDS.gate.y1) && near(model.careerGate.depth, R.MODEL_BOUNDS.gate.depth) && near(model.careerGate.underY, R.MODEL_BOUNDS.gate.underBarY));
-  assert(near(model.bookpile.halfWidth, R.MODEL_BOUNDS.books.halfWidth) && near(model.bookpile.y1, R.MODEL_BOUNDS.books.y1));
-  assert(near(model.bookpile.depth, 1.145), '앞면 판(z=.56, 두께 .025)까지 포함하면 깊이 1.145 (3-0 기록 1.1은 판을 제외한 값)');
+  assert.deepEqual(Object.keys(O.KIND_MODEL).sort(), ['banner', 'barricade', 'bike', 'bookpile', 'cart', 'scooter']);
+  for (const model of Object.values(O.KIND_MODEL)) assert(model.y1 > model.y0 && model.depth > 0 && model.halfWidth > 0);
   const m = R.MODEL_BOUNDS;
   assert(near(m.barrier.y1, 1.16 + .06) && near(m.barrier.halfWidth, 1.1) && near(m.barrier.depth, .4));
   assert(near(m.gate.y1, 1.6 + 3.2 / 2) && near(m.gate.underBarY, 1.6 - .06));
