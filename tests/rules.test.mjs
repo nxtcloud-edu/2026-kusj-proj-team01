@@ -13,7 +13,9 @@ function freshGame(){
  s.newEventRolls={...linkedRolls};
  return s;
 }
-const newIds=['withdrawal','examNotes','datingReality','contest','researchReality','internFirstDay','leaveConcern','graduationShortage','interviewConflict','livingSupport','birthday','recommendationLetter','graduationPhoto','finalPersuasion','portfolioProject','certificateValue','companyContact','researchJobOffer'];
+const newIds=['withdrawal','examNotes','datingReality','contest','researchReality','internFirstDay','leaveConcern','graduationShortage','interviewConflict','livingSupport','birthday','recommendationLetter','graduationPhoto','finalPersuasion','portfolioProject','certificateValue','companyContact','researchJobOffer',
+ // 3·4학년 추가 시나리오와 회복 기회: 기존 일정 검사에서는 끄고 아래 전용 검사에서 확인한다.
+ 'parentalExpectations','lastFriendsTrip','distantCareer','firstSalary','friendsCareerBalance','graduateTrial','friendInterviewFailure','campusWork','fallingBehind','extraAssignment','careerAdvice'];
 function newGame(){
  const s=freshGame();
  s.newEventDecisions=Object.fromEntries(newIds.map(id=>[id,false]));
@@ -288,7 +290,7 @@ check('기숙사와 3학년 초반 연애가 겹쳐도 둘 다 등장하고 기�
  assert.equal(playEvent(s).title,'교수님의 연구실 제안');
 });
 check('새 시나리오 11종: 정확한 결과와 등장 조건, 학년 진행을 유지',()=>{
- const s=freshGame();Object.assign(s,{skipClassYear:0,registrationRoll:1,birthdayYear:1,newEventRolls:{...linkedRolls,withdrawal:0,examNotes:0,contest:0,interviewConflict:0,livingSupport:0}});
+ const s=freshGame();Object.assign(s,{skipClassYear:0,registrationRoll:1,birthdayYear:1,newEventRolls:{...linkedRolls,withdrawal:0,examNotes:0,contest:0,interviewConflict:0,livingSupport:0,leaveConcern:0}});
  scheduleNewEvents(s);
  apply(s,resolve(s,getScenario(s).choices[0],()=>0).delta);s.eventIndex++;s.yearTime=eventTimes(s)[0];
  scheduleNewEvents(s);
@@ -397,15 +399,16 @@ check('휴학 고민 첫 선택은 두 결과가 50%씩 등장하고 모두 학�
  apply(s,first.delta);assert.equal(s.year,3);assert.equal(s.mode,'running');
 });
 check('4학년 추천서·졸업사진·마지막 설득의 조건과 결과',()=>{
+ // 졸업사진은 진로와 상관없이 4학년 초 80% 확률로 나온다.
  for(const [intern,converted,senior,photoRoll,expected] of [
-  [false,false,false,0,['recommendationLetter']],
-  [true,false,false,0,[]],
+  [false,false,false,0,['graduationPhoto','recommendationLetter']],
+  [true,false,false,0,['graduationPhoto']],
   [true,true,false,.799,['graduationPhoto']],
   [true,true,false,.8,[]],
-  [false,false,true,0,['recommendationLetter','finalPersuasion']],
+  [false,false,true,0,['graduationPhoto','recommendationLetter','finalPersuasion']],
   [true,true,true,0,['graduationPhoto','finalPersuasion']]
  ]){
-  const s=actualGame();Object.assign(s,{year:4,gpa:3.2,skipClassYear:0,birthdayYear:0,newEventRolls:{...linkedRolls,internFirstDay:1,graduationPhoto:photoRoll,interviewConflict:1},flags:{intern,converted,seniorInternApplied:senior}});
+  const s=actualGame();Object.assign(s,{year:4,gpa:3.2,skipClassYear:0,birthdayYear:0,newEventRolls:{...linkedRolls,internFirstDay:1,graduationPhoto:photoRoll,interviewConflict:1,lastFriendsTrip:1,friendInterviewFailure:1,friendsCareerBalance:1},flags:{intern,converted,seniorInternApplied:senior}});
   scheduleNewEvents(s);
   const ids=scenarioSchedule(s).filter(slot=>slot.id).map(slot=>slot.id);
   assert.deepEqual(ids,expected);
@@ -430,8 +433,9 @@ check('정규직 전환 면접의 준비 선택에서만 전환 성공이 기록
   assert.equal(!!s.flags.converted,expected);
   s.eventIndex++;
   scheduleNewEvents(s);
+  // 졸업사진은 전환 결과와 상관없이 4학년 초에 뽑힌다.
   const hasPhoto=scenarioSchedule(s).some(slot=>slot.eventId==='graduationPhoto');
-  assert.equal(hasPhoto,expected);
+  assert.equal(hasPhoto,true);
  }
 });
 check('선배 식사에서 인턴 재지원한 경우에만 마지막 설득, 합격/불합격 모두 연결',()=>{
@@ -501,8 +505,9 @@ check('프로젝트·자격증·공모전·연구실 선택에 따라 3학년 �
 });
 check('추가 취업 연계 시나리오 수치와 공모전 인턴 합격 85%·정규직 면접 연결',()=>{
  const cases=[
-  ['portfolioProject',0,0,{spec:18,fatigue:15,money:-5}],
-  ['portfolioProject',1,0,{spec:8,fatigue:20}],
+  ['portfolioProject',0,0,{spec:13,fatigue:8}],
+  ['portfolioProject',1,.5999,{spec:25,fatigue:15}],
+  ['portfolioProject',1,.6,{spec:4,fatigue:20}],
   ['certificateValue',0,0,{spec:15,fatigue:5}],
   ['certificateValue',1,0,{spec:20,fatigue:18}],
   ['companyContact',0,.8499,{spec:23,money:16,fatigue:14,flag:'intern'}],
@@ -520,7 +525,8 @@ check('추가 취업 연계 시나리오 수치와 공모전 인턴 합격 85%·
    assert.equal(getScenario(s).title,roll<.85&&pick===0?'정규직 전환 면접':'마지막 공개 채용');
   }
  }
- const crowded=actualGame();Object.assign(crowded,{year:3,skipClassYear:3,birthdayYear:3,money:14,newEventRolls:{...linkedRolls},flags:{sideProject:true,certificatePassed:true,contestWinner:true,research:true}});
+ // spec:40: 스펙이 낮을 때 나오는 회복 기회(우선순위 90)는 별도 검사에서 확인하고, 여기서는 연계 이벤트끼리만 경쟁시킨다.
+ const crowded=actualGame();Object.assign(crowded,{year:3,skipClassYear:3,birthdayYear:3,money:14,spec:40,newEventRolls:{...linkedRolls},flags:{sideProject:true,certificatePassed:true,contestWinner:true,research:true}});
  scheduleExtraEvents(crowded);scheduleNewEvents(crowded);
  const slots=plan(crowded);
  assert.equal(slots.length,5);assert(slots.some(slot=>slot.eventId==='companyContact'));
@@ -552,6 +558,37 @@ check('연계 시나리오: 조건 충족 후 80%로 한 번만 등장 판정, 8
   assert.equal(s.newEventDecisions[id],expected,id);
   assert.equal(s.extraEvents.filter(x=>x===id).length+(s.midEvents??[]).filter(slot=>slot.id===id).length,expected?1:0,id);
  }
+});
+check('3·4학년 추가 시나리오·회복 기회: 선택지와 확률 결과, 등장 조건',()=>{
+ const ids=['parentalExpectations','lastFriendsTrip','distantCareer','firstSalary','friendsCareerBalance','graduateTrial','friendInterviewFailure','campusWork','fallingBehind','extraAssignment','careerAdvice'];
+ for(const id of ids){const s=newGame();const ev=getScenario(s,{id});assert(ev&&ev.title&&ev.choices.length===2,id);for(const c of ev.choices){const r=resolve(s,c,()=>0);assert(r&&r.text,id+' '+c.title);}}
+ const s=newGame();
+ const trip=getScenario(s,{id:'lastFriendsTrip'}).choices[0];
+ assert.deepEqual([.69,.7,.89,.9].map(r=>resolve(s,trip,()=>r).title),['잊지 못할 대학생활','뜻밖의 인연','뜻밖의 인연','어긋난 여행 계획'],'여행 70%·20%·10%');
+ const port=getScenario(s,{id:'portfolioProject'}).choices[1];
+ assert.deepEqual([.59,.6].map(r=>resolve(s,port,()=>r).title),['대박 난 프로젝트','미완성 프로젝트'],'새 프로젝트 성공 60%');
+ assert.equal(getScenario(s,{id:'graduationPhoto'}).text,'벌써 졸업사진을 찍을 때가 됐다. 이제 면접도 준비해야 하는데, 졸업사진을 찍으러 갈까?');
+ // 회복 기회: 재산 0 초과 5 이하이면 근로장학생, 한 학년에 하나만 예약된다.
+ for(const [money,expected] of [[5,true],[5.1,false],[0,false]]){
+  const t=freshGame();Object.assign(t,{year:2,money,gpa:2.7,spec:40,newEventDecisions:{}});scheduleNewEvents(t);
+  const queued=[...(t.extraEvents??[]),...(t.midEvents??[]).map(x=>x.id)];
+  assert.equal(queued.includes('campusWork'),expected,'재산 '+money);
+ }
+ const low=freshGame();Object.assign(low,{year:3,money:50,gpa:2.4,spec:10,newEventDecisions:{}});scheduleNewEvents(low);
+ const lowQueued=[...(low.extraEvents??[]),...(low.midEvents??[]).map(x=>x.id)].filter(id=>['campusWork','fallingBehind','extraAssignment','careerAdvice'].includes(id));
+ assert.deepEqual(lowQueued,['fallingBehind'],'한 학년에 회복 기회는 하나');
+ // 4학년 시작 때 정해지는 조건: 밸런스 게임은 인턴 합격자(첫 월급이 안 뽑힌 경우), 면접 탈락 소식은 인턴이 아닌 사람
+ const y4=(flags,firstSalary)=>{const t=freshGame();Object.assign(t,{year:4,money:50,gpa:3,spec:50,flags,newEventDecisions:firstSalary===undefined?{}:{firstSalary},newEventRolls:{friendsCareerBalance:0,friendInterviewFailure:0}});scheduleNewEvents(t);return [...(t.extraEvents??[]),...(t.midEvents??[]).map(x=>x.id)];};
+ assert(y4({intern:true},false).includes('friendsCareerBalance'),'인턴 합격, 첫 월급 없음');
+ assert(!y4({intern:true},true).includes('friendsCareerBalance'),'첫 월급을 본 사람은 제외');
+ assert(!y4({intern:true},false).includes('friendInterviewFailure'),'인턴 합격자는 면접 탈락 소식 없음');
+ assert(y4({},undefined).includes('friendInterviewFailure'),'인턴이 아니면 면접 탈락 소식');
+ assert(y4({research:true},undefined).includes('friendInterviewFailure'),'연구생도 대상');
+ assert(!y4({},undefined).includes('friendsCareerBalance'),'인턴이 아니면 밸런스 게임 없음');
+ // 공부·휴식 결과 문구: 선택지별 문구, 문구가 없는 선택지는 기본 문구
+ const y1=newGame();y1.skipClassYear=0;y1.year1Plan=['freshman','exam','meeting','vacation'];y1.eventIndex=1;
+ assert.equal(resolve(y1,getScenario(y1).choices[0],()=>0).text,'나 혹시 대학 공부에 재능 있는 거 아니야?');
+ y1.eventIndex=0;assert.equal(resolve(y1,getScenario(y1).choices[1],()=>0).text,'동기들보다 일찍 들어와 푹 잤다. 내일 수업은 버틸 만하겠다!');
 });
 console.log(`${checks} checks passed.`);
 
