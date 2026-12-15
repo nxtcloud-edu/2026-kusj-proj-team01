@@ -4,7 +4,7 @@ import * as I from '../dist/items.js';
 import * as R from '../dist/runner-rules.js';
 import * as O from '../dist/obstacles.js';
 import * as P from '../dist/props.js';
-import { getScenario, resolve as resolveChoice } from '../dist/scenarios.js';
+import { getScenario, hasRegistration, resolve as resolveChoice } from '../dist/scenarios.js';
 import { newGame, collect, apply, eventTimes } from '../dist/core.js';
 import { ITEM_WEIGHTS, pickCollectible, CHOICE_MODELS, COLLECTIBLE_MODELS } from '../dist/collectible-models.js';
 import { readItemTest } from '../dist/item-test.js';
@@ -59,8 +59,8 @@ const FLAG_SETS = [{}, { research: true }, { intern: true }];
 const perSet = [];
 for (const flags of FLAG_SETS) {
   let count = 0;
-  for (let year = 1; year <= 4; year++) for (let eventIndex = 0; eventIndex < 3; eventIndex++) {
-    const ev = getScenario({ ...newGame(), skipClassYear: 0, year, eventIndex, flags });   // 수업 결석 이벤트는 아래에서 따로 확인
+  for (let year = 1; year <= 4; year++) for (let eventIndex = 0; eventIndex < eventTimes({ year, skipClassYear: 0 }).length; eventIndex++) {
+    const ev = getScenario({ ...newGame(), skipClassYear: 0, registrationRoll: 1, year1Plan: ['freshman', 'exam', 'meeting', 'vacation'], year, eventIndex, flags });   // 수업 결석 이벤트는 아래에서 따로 확인
     assert.equal(ev.choices.length, 2, `${year}학년 ${eventIndex}번째 선택지 수`);
     for (const c of ev.choices) { allChoices.push({ year, eventIndex, title: c.title, type: c.type, choice: c }); count++; }
   }
@@ -68,7 +68,7 @@ for (const flags of FLAG_SETS) {
 }
 
 check('실제 선택지 전체가 정해진 아이템으로 매핑된다 (술→술병, 공부→전공책, 휴식→베개, 아르바이트→지폐, 프로젝트·인턴→트로피, 연구→노트북, 나머지→코인)', () => {
-  assert.deepEqual(perSet, [24, 24, 24], '상태마다 선택지는 정확히 24개(4학년 × 3이벤트 × 2)');
+  assert.deepEqual(perSet, [26, 26, 26], '기본 이벤트 13개 × 선택지 2개');
   const expect = {
     '동기들과 어울린다': 'bottle', '일찍 귀가한다': 'pillow', '도서관에서 공부한다': 'book', '잠을 충분히 잔다': 'pillow', '아르바이트를 한다': 'cash',
     '전공 시험에 집중한다': 'book', '밤을 새워 완성한다': 'trophy', '자격증 시험에 도전한다': 'book', '이번 방학은 재충전한다': 'pillow',
@@ -187,7 +187,7 @@ check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 �
         s.history.push(`${s.year}학년 · 생활비 부족 → 강제 알바`);   // 결과 화면 뒤 다른 기록이 붙어도 다음 선택 감지에 영향이 없다
       }
     }
-    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 13, '선택 13회(결석 학년 4회)');
+    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 14 + Number(hasRegistration({...s, year: 2})), '기본 13회와 자체 공강, 조건부 수강신청');
   }
   const s = newGame(), obs = I.createChoiceObserver(getScenario); s.mode = 'choice'; obs.observe(s); obs.reset(); s.mode = 'running';
   assert.equal(obs.observe(s), null, '선택 중 재시작하면 이전 선택을 알리지 않는다');
