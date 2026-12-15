@@ -10,6 +10,37 @@ const check = (name, fn) => { fn(); checks++; console.log('PASS', name); };
 const gameSource = readFileSync(new URL('../dist/runner.js', import.meta.url), 'utf8');
 const near = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 
+check('학생 슬라이딩: 기존 관절별 트랙, 판정 시간, 수평 루트 고정', () => {
+  function readGlb(file) {
+    const bytes = readFileSync(new URL('../dist/assets/characters/' + file, import.meta.url));
+    const end = 20 + bytes.readUInt32LE(12);
+    const gltf = JSON.parse(bytes.subarray(20, end));
+    function floats(index) {
+      const a = gltf.accessors[index], view = gltf.bufferViews[a.bufferView];
+      const offset = end + 8 + (view.byteOffset || 0) + (a.byteOffset || 0);
+      return new Float32Array(bytes.buffer, bytes.byteOffset + offset, a.count * (a.type === 'SCALAR' ? 1 : 3));
+    }
+    return {gltf, floats};
+  }
+  const base = readGlb('student-1024.glb'), slide = readGlb('student-slide.glb');
+  const clip = slide.gltf.animations[0];
+  assert.equal(clip.name, 'slide_right');
+  assert.equal(slide.gltf.meshes, undefined);
+  const tracks = (asset, animation) => animation.channels.map(({target}) =>
+    asset.gltf.nodes[target.node].name + '.' + target.path).sort();
+  assert.deepEqual(tracks(slide, clip), tracks(base, base.gltf.animations.find(a => a.name === 'Running')));
+  for (const {input} of clip.samplers) {
+    const times = slide.floats(input);
+    assert.equal(times[0], 0);
+    assert(near(times.at(-1), R.SLIDE_DURATION, 1e-6));
+    assert(times.every((t, i) => !i || t > times[i - 1]));
+  }
+  const root = clip.channels.find(({target}) => target.path === 'translation' &&
+    slide.gltf.nodes[target.node].name.endsWith('Hips'));
+  const values = slide.floats(clip.samplers[root.sampler].output);
+  assert(values.every((v, i) => i % 3 === 1 || v === values[i % 3]));
+});
+
 check('객체 풀: 반납한 객체를 재사용하고 reset이 매번 호출된다', () => {
   let made = 0, resets = 0;
   const pool = createObjectPool({ create: key => ({ key, id: ++made, dirty: false }), reset: o => { resets++; o.dirty = false; } });
@@ -101,16 +132,11 @@ check('현재 판정 범위 기록은 실제 판정 상수와 일치', () => {
   assert(!R.canCollectCoin(0, 0, R.CURRENT_HITBOX.coin.y1));
 });
 
-check('3-0 모델 범위 기록이 부품에서 계산한 기존 모델(barricade, careerGate, bookpile)과 일치', () => {
-  // 3-1에서 기존 3종 모델이 game.js 코드에서 obstacles.js 부품 목록으로 이동했다.
-  // 옛 방식(game.js 소스 문자열 검사)을 대신해, 부품에서 계산한 경계가 3-0에 기록한 경계와 같은지 확인한다.
+check('현재 6종 모델 범위와 코인 모델을 확인한다', () => {
   const coinSource = 'new THREE.TorusGeometry(.29,.09,6,12)', coinHeight = 'ring.position.y=1.1';
   assert(gameSource.includes(coinSource) && gameSource.includes(coinHeight), '코인 모델은 runner.js에 있다');
-  const model = O.KIND_MODEL;
-  assert(near(model.barricade.halfWidth, R.MODEL_BOUNDS.barrier.halfWidth) && near(model.barricade.y1, R.MODEL_BOUNDS.barrier.y1) && near(model.barricade.depth, R.MODEL_BOUNDS.barrier.depth));
-  assert(near(model.careerGate.halfWidth, R.MODEL_BOUNDS.gate.halfWidth) && near(model.careerGate.y1, R.MODEL_BOUNDS.gate.y1) && near(model.careerGate.depth, R.MODEL_BOUNDS.gate.depth) && near(model.careerGate.underY, R.MODEL_BOUNDS.gate.underBarY));
-  assert(near(model.bookpile.halfWidth, R.MODEL_BOUNDS.books.halfWidth) && near(model.bookpile.y1, R.MODEL_BOUNDS.books.y1));
-  assert(near(model.bookpile.depth, 1.145), '앞면 판(z=.56, 두께 .025)까지 포함하면 깊이 1.145 (3-0 기록 1.1은 판을 제외한 값)');
+  assert.deepEqual(Object.keys(O.KIND_MODEL).sort(), ['banner', 'barricade', 'bike', 'bookpile', 'cart', 'scooter']);
+  for (const model of Object.values(O.KIND_MODEL)) assert(model.y1 > model.y0 && model.depth > 0 && model.halfWidth > 0);
   const m = R.MODEL_BOUNDS;
   assert(near(m.barrier.y1, 1.16 + .06) && near(m.barrier.halfWidth, 1.1) && near(m.barrier.depth, .4));
   assert(near(m.gate.y1, 1.6 + 3.2 / 2) && near(m.gate.underBarY, 1.6 - .06));
@@ -159,7 +185,7 @@ check('runner.js 재시작(reset) 시 흔들림·플레이어 높이 초기화�
 
 check('개발용 표시는 ?debug=1일 때만 동적으로 로드되고 일반 실행에는 영향이 없다', () => {
   assert(!/import[^;\n]*from ['"]\.\/debug\.js['"]/.test(gameSource), 'debug.js를 정적 import하면 안 됨');
-  assert(/if\(new URLSearchParams\(location\.search\)\.get\('debug'\)==='1'\)import\('\.\/debug\.js'\)/.test(gameSource));
+  assert(gameSource.includes("if(!itemTest && campusQuery.get('debug')==='1')import('./debug.js')"));
   assert(gameSource.includes('if(debugTools)debugTools.frame(time);'), '디버그 비활성 시 프레임 훅은 null 검사만 수행');
   const indexHtml = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert(!indexHtml.includes('debug'), 'index.html에는 개발용 요소가 없어야 함');

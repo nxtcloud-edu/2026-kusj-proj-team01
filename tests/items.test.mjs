@@ -4,22 +4,63 @@ import * as I from '../dist/items.js';
 import * as R from '../dist/runner-rules.js';
 import * as O from '../dist/obstacles.js';
 import * as P from '../dist/props.js';
-import { getScenario, resolve as resolveChoice } from '../dist/scenarios.js';
+import { getScenario, hasRegistration, resolve as resolveChoice } from '../dist/scenarios.js';
 import { newGame, collect, apply, eventTimes } from '../dist/core.js';
+import { ITEM_WEIGHTS, pickCollectible, CHOICE_MODELS, COLLECTIBLE_MODELS } from '../dist/collectible-models.js';
+import { readItemTest } from '../dist/item-test.js';
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log('PASS', name); };
 const src = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
+check('최종 GLB 16종, 기존 선택 ID 연결 및 테스트 URL 범위를 확인한다', () => {
+  const models = Object.values(COLLECTIBLE_MODELS);
+  assert.equal(models.length, 16);
+  assert.equal(new Set(models.map(model => model.path)).size, 16);
+  assert.equal(COLLECTIBLE_MODELS.certificate.path, 'academic/certificate.glb');
+  for (const model of models) {
+    const data = readFileSync(new URL(`../dist/assets/collectibles/${model.path}`, import.meta.url));
+    assert.equal(data.toString('ascii', 0, 4), 'glTF', model.path);
+  }
+  assert.deepEqual(Object.keys(CHOICE_MODELS).sort(), Object.keys(I.ITEM_LABEL).sort());
+  assert(Object.values(CHOICE_MODELS).every(id => COLLECTIBLE_MODELS[id]));
+  assert.deepEqual(readItemTest('?itemTest=all').ids, models.map(model => model.id));
+  assert.deepEqual(readItemTest('?itemTest=research&itemTestYear=4'), {
+    category: 'research', ids: ['research_paper', 'laptop'], year: 4,
+  });
+  assert.equal(readItemTest('?itemTest=invalid'), null);
+});
+
 // scenarios.js의 실제 선택지를 모두 모은다
 const allChoices = [];
 // 게임은 4학년 × 선택 이벤트 3개 × 선택지 2개 = 24개다. 3·4학년은 flags(research/intern)에 따라 제목이 달라지므로 세 가지 상태를 모두 모은다.
+check('선택 분류별 가중치로 15종을 빠짐없이 뽑고, 기본 구간은 별로 유지한다', () => {
+  assert.equal(pickCollectible(null), 'star-point');
+  const seen = ['star-point'];
+  for (const [group, representative] of Object.entries(CHOICE_MODELS)) {
+    const weights = ITEM_WEIGHTS[group];
+    const total = Object.values(weights).reduce((sum, weight) => sum + weight, 0);
+    let start = 0;
+    for (const [id, weight] of Object.entries(weights)) {
+      assert(weight > 0);
+      assert.equal(COLLECTIBLE_MODELS[id].category, COLLECTIBLE_MODELS[representative].category);
+      assert.equal(pickCollectible(group, () => (start + weight / 2) / total), id);
+      start += weight;
+      seen.push(id);
+    }
+  }
+  assert.deepEqual(seen.sort(), Object.keys(COLLECTIBLE_MODELS).sort());
+  const calls = [];
+  I.onItemCollected('book', newGame(), {modelId: 'exam_notes', hooks: {onCollect: e => calls.push([e.id, e.modelId])}});
+  assert.deepEqual(calls, [['book', 'exam_notes']]);
+});
+
 const FLAG_SETS = [{}, { research: true }, { intern: true }];
 const perSet = [];
 for (const flags of FLAG_SETS) {
   let count = 0;
   for (let year = 1; year <= 4; year++) for (let eventIndex = 0; eventIndex < eventTimes({ year, skipClassYear: 0 }).length; eventIndex++) {
-    const ev = getScenario({ ...newGame(), skipClassYear: 0, registrationRoll: 1, year1Plan: ['freshman', 'exam', 'meeting', 'vacation'], year, eventIndex, flags });   // 1학년 무작위 구성은 고정해 비교   // 수업 결석 이벤트는 아래에서 따로 확인
+    const ev = getScenario({ ...newGame(), skipClassYear: 0, registrationRoll: 1, year1Plan: ['freshman', 'exam', 'meeting', 'vacation'], year, eventIndex, flags });   // 수업 결석 이벤트는 아래에서 따로 확인
     assert.equal(ev.choices.length, 2, `${year}학년 ${eventIndex}번째 선택지 수`);
     for (const c of ev.choices) { allChoices.push({ year, eventIndex, title: c.title, type: c.type, choice: c }); count++; }
   }
@@ -27,7 +68,7 @@ for (const flags of FLAG_SETS) {
 }
 
 check('실제 선택지 전체가 정해진 아이템으로 매핑된다 (술→술병, 공부→전공책, 휴식→베개, 아르바이트→지폐, 프로젝트·인턴→트로피, 연구→노트북, 나머지→코인)', () => {
-  assert.deepEqual(perSet, [26, 26, 26], '상태마다 선택지는 정확히 26개((4 + 3 × 3)이벤트 × 2)');
+  assert.deepEqual(perSet, [26, 26, 26], '기본 이벤트 13개 × 선택지 2개');
   const expect = {
     '동기들과 어울린다': 'bottle', '일찍 귀가한다': 'pillow', '도서관에서 공부한다': 'book', '잠을 충분히 잔다': 'pillow', '아르바이트를 한다': 'cash',
     '전공 시험에 집중한다': 'book', '밤을 새워 완성한다': 'trophy', '자격증 시험에 도전한다': 'book', '이번 방학은 재충전한다': 'pillow',
@@ -83,11 +124,10 @@ check('수집과 중복 방지: 아이템은 코인과 같은 type이라 한 번
     const outs = []; for (let z = -2; z < 10; z += .3) outs.push(R.sweepItem(it, z, z + .3, motionY).outcome);
     assert.equal(outs.filter(o => o === 'collect').length, 1, JSON.stringify(extra));
   }
-  const a = newGame(), b = newGame(); b.skipClassYear = a.skipClassYear; b.year1Plan = a.year1Plan; b.registrationRoll = a.registrationRoll; collect(a); collect(b);   // 무작위로 정해지는 값은 맞춘 뒤 비교
-  assert.deepEqual(a, b, '아이템이어도 core.collect의 보상은 같다(코인 보상 유지)');
+  const state = newGame(); collect(state); assert.equal(state.coins, 0); assert.equal(state.score, 80);
 });
 
-check('효과 연결: 기본은 꺼짐(알림만), 켜고 applyEffect를 채우면 제안값이 전달된다. 새 능력치를 만들지 않는다', () => {
+check('구버전 분류별 제안 효과는 기본 비활성이고 명시적으로 활성화한 경우에만 전달된다', () => {
   assert.equal(I.ITEM_EFFECTS.enabled, false);
   const state = newGame(), before = JSON.stringify(state), calls = [], applied = [];
   const hooks = { onCollect: e => calls.push(e), applyEffect: (s, p, id) => applied.push([id, p]) };
@@ -101,24 +141,24 @@ check('효과 연결: 기본은 꺼짐(알림만), 켜고 applyEffect를 채우�
   for (const p of Object.values(I.ITEM_EFFECTS.proposals)) for (const k of Object.keys(p)) assert(statKeys.includes(k), `기존 능력치만 가리킨다: ${k}`);
 });
 
-check('runner.js 연결: 선택 때 갱신, 재시작 때 초기화, 모든 코인(지상·공중·데크)에 적용, 수집 FX, 성장 규칙 파일은 그대로', () => {
+check('runner.js 연결: 선택과 재시작, 지상·공중·데크 수집품, 획득 효과와 모델 ID 전달', () => {
   const g = src('dist/runner.js');
-  for (const needle of ['itemTracker.onChoice(choice,state.elapsed)', 'itemTracker.reset()', 'itemTracker.current(state.elapsed)', 'p.type===\'coin\')p.item=itemId', '[...plan,...(plan.extras||[])]', 'onItemCollected(it.item,state)', 'ITEM_COLOR[it.item]', '`item_${opts.item}`'])
+  for (const needle of ['itemTracker.onChoice(choice,state.elapsed)', 'itemTracker.reset()', 'itemTracker.current(state.elapsed)', 'p.type===\'coin\')p.item=itemId', '[...plan,...(plan.extras||[])]', 'onItemCollected(it.item,state,{modelId:it.modelId})', 'ITEM_COLOR[it.item]', 'choiceKey(opts.item, modelId)'])
     assert(g.includes(needle), needle);
   assert(/function reset\(\)\{[^\n]*itemTracker\.reset\(\)/.test(g), 'reset()에서 초기화');
-  assert(/result==='collect'\)\{collect\(state\)/.test(g), '코인 보상은 그대로');
+  assert(g.includes('collect(state, it.modelId)'), '획득한 모델 ID로 보상을 계산한다');
   for (const f of ['dist/core.js', 'dist/scenarios.js', 'dist/index.html', 'dist/style.css', 'package.json']) assert(!/items\.js|itemHooks|item_/.test(src(f)), `${f} 수정 금지`);
   assert(!/THREE|document/.test(src('dist/items.js').replace(/\/\/.*$/gm, '')));
 });
 
 check('즉시 전환: 러닝 재개 첫 프레임에 이미 깔린 미획득 코인의 외형을 풀에서 바꿔 끼우고, 판정 정보는 그대로 둔다', () => {
   const g = src('dist/runner.js');
-  const body = g.slice(g.indexOf('function syncItems(state)'), g.indexOf('\n', g.indexOf('function syncItems(state)') + 80) + 400);
-  for (const needle of ['itemTracker.current(state.elapsed)', 'if(id===shownItem)return', 'it.type!==\'coin\'||it.done', 'itemPool.acquire(key)', 'g.position.copy(old.position)', 'g.rotation.copy(old.rotation)', 'releaseItem({g:old})', 'it.g=g'])
+  const body = g.slice(g.indexOf('function replaceVisual('), g.indexOf('function fillTestRows('));
+  for (const needle of ['itemTracker.current(state.elapsed)', 'it.modelId = pickCollectible(id)', 'choiceKey(id, it.modelId)', "it.type !== 'coin' || it.done", 'itemPool.acquire(key)', 'g.position.copy(old.position)', 'g.rotation.copy(old.rotation)', 'releaseItem({g:old})', 'it.g=g'])
     assert(body.includes(needle), needle);
   assert(!/it\.(lane|baseY|air|done)\s*=/.test(body), '위치·높이·획득 여부·레인은 건드리지 않는다');
-  assert(/function step\(state,dt\)\{\r?\n\s*syncItems\(state\);/.test(g), '러닝 프레임마다 맨 앞에서 동기화');
-  assert(/function reset\(\)\{[^\n]*shownItem=null[^\n]*choiceObserver\.reset\(\)/.test(g), '재시작 시 초기화');
+  assert(/function step\(state,dt\)\{[\s\S]*?syncItems\(state\);/.test(g), '러닝 프레임에서 수집품 동기화');
+  assert(/function reset\(\)\{[^\n]*itemTracker\.reset\(\)[^\n]*choiceObserver\.reset\(\)/.test(g), '재시작 시 초기화');
   assert.equal((g.match(/scene\.remove\(/g) || []).length, 1, 'scene.remove는 releaseItem 한 곳뿐(풀 반납 경로 유지)');
   assert(!/\.dispose\(/.test(g), '공유 자원은 dispose하지 않는다');
   assert.equal(I.ITEM_EFFECTS.enabled, false);
@@ -133,9 +173,9 @@ function playChoice(s, obs, index) {
   s.mode = 'result'; const got = obs.observe(s); s.mode = 'running'; assert.equal(obs.observe(s), null, '한 번만 알린다');
   return { choice, got };
 }
-check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 선택·시간 초과 B·수업 결석 이벤트·강제 알바 기록·재시작)', () => {
+check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 선택·수업 결석 이벤트·강제 알바 기록·재시작)', () => {
   for (const skipClassYear of [1, 2, 3]) for (const pick of [0, 1]) {
-    const s = newGame(), obs = I.createChoiceObserver(getScenario), t = I.createItemTracker(); s.skipClassYear = skipClassYear; s.registrationRoll = 1; s.mode = 'running';
+    const s = newGame(), obs = I.createChoiceObserver(getScenario), t = I.createItemTracker(); s.skipClassYear = skipClassYear; s.mode = 'running';
     let n = 0, skipSeen = false;
     for (let year = 1; year <= 4; year++) {
       s.year = year; s.eventIndex = 0;
@@ -147,13 +187,73 @@ check('선택 감지: 매 선택 직후 고른 선택지를 찾는다 (반복 �
         s.history.push(`${s.year}학년 · 생활비 부족 → 강제 알바`);   // 결과 화면 뒤 다른 기록이 붙어도 다음 선택 감지에 영향이 없다
       }
     }
-    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 14, '선택 14회(1학년 4회 + 결석 이벤트 1회)');
+    assert(skipSeen, '수업 결석 이벤트를 거쳤다'); assert.equal(n, 14 + Number(hasRegistration({...s, year: 2})), '기본 13회와 자체 공강, 조건부 수강신청');
   }
   const s = newGame(), obs = I.createChoiceObserver(getScenario); s.mode = 'choice'; obs.observe(s); obs.reset(); s.mode = 'running';
   assert.equal(obs.observe(s), null, '선택 중 재시작하면 이전 선택을 알리지 않는다');
   const g = src('dist/game.js');
   assert(g.includes('state.history.push(`${state.year}학년 · ${choice.title} → ${result.title}`)'), 'game.js 선택 기록 형식이 감지 규칙과 같다(형식이 바뀌면 이 검사가 알린다)');
   assert(/function choose[\s\S]*?resolve\(state, choice\)[\s\S]*?state\.history\.push/.test(g), 'game.js는 선택 직후 기록한다');
+});
+
+check('16개 모델은 각각 80점과 지정된 능력치만 한 번 적용한다', () => {
+  const expected = {
+    'star-point': {gap: 16.05},
+    textbook: {gpa: 2.73, fatigue: 12.5}, exam_notes: {gpa: 2.76, fatigue: 13},
+    certificate: {spec: 14, fatigue: 13}, pillow: {fatigue: 10, charge: .5, gap: 15.85},
+    headphones: {fatigue: 11, charge: 2, gap: 15.95}, energy_drink: {charge: 5, fatigue: 11.5},
+    alcohol_bottle: {interest: 16, fatigue: 12.5}, friend_message: {fatigue: 11, gap: 16.15},
+    cash_bundle: {money: 46}, scholarship: {money: 50, interest: 21}, resume: {spec: 13},
+    trophy: {spec: 14.5, interest: 20}, briefcase: {spec: 13.5, money: 45.5},
+    research_paper: {gpa: 2.75, spec: 13.5}, laptop: {gpa: 2.72, spec: 12.5},
+  };
+  assert.deepEqual(Object.keys(expected).sort(), Object.keys(COLLECTIBLE_MODELS).sort());
+  for (const [id, stats] of Object.entries(expected)) {
+    const s = {...newGame(), coins: 7};
+    const after = {...s, ...stats, score: 80};
+    collect(s, id);
+    assert.deepEqual(s, after, id);
+  }
+});
+
+check('분류별 100개 등간격 표본은 지정 확률과 일치한다', () => {
+  const expected = {
+    book: {textbook: 60, exam_notes: 30, certificate: 10},
+    pillow: {pillow: 45, headphones: 40, energy_drink: 15},
+    bottle: {alcohol_bottle: 50, friend_message: 50},
+    cash: {cash_bundle: 85, scholarship: 15},
+    trophy: {resume: 55, trophy: 15, briefcase: 30},
+    flask: {research_paper: 30, laptop: 70},
+  };
+  for (const [group, weights] of Object.entries(expected)) {
+    const counts = {};
+    for (let i = 0; i < 100; i++) {
+      const id = pickCollectible(group, () => (i + .5) / 100);
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    assert.deepEqual(counts, weights);
+  }
+  assert.equal(I.ITEM_DURATION, 14);
+});
+
+check('선택 결과와 연속 획득 누적, 한계값, 실제 변경량, 분류 효과 중복 방지', () => {
+  const s = newGame();
+  const choice = getScenario(s).choices.find(c => c.title === '일찍 귀가한다');
+  apply(s, resolveChoice(s, choice).delta);
+  const before = {...s};
+  for (let i = 0; i < 30; i++) collect(s, 'textbook');
+  assert.equal(s.gpa, Number((before.gpa + .9).toFixed(2)));
+  assert.equal(s.fatigue, before.fatigue + 15);
+  assert.equal(s.score, 2400);
+  Object.assign(s, {gpa: 4.49, fatigue: 99.8, spec: 99, interest: 99, gap: 23.99, money: 80});
+  assert.deepEqual(collect(s, 'textbook'), [['gpa', .01], ['fatigue', .2]]);
+  collect(s, 'trophy'); collect(s, 'scholarship'); collect(s);
+  assert.deepEqual([s.spec, s.interest, s.money, s.gap], [100, 100, 85, 24]);
+  Object.assign(s, {fatigue: 1, charge: 99.9, gap: .1, interest: 1});
+  assert.deepEqual(collect(s, 'pillow'), [['fatigue', -1], ['charge', .1], ['gap', -.1]]);
+  collect(s, 'alcohol_bottle'); assert.equal(s.interest, 0);
+  I.onItemCollected('book', s, {modelId: 'textbook', effects: {...I.ITEM_EFFECTS, enabled: true},
+    hooks: {applyEffect: () => assert.fail('분류 보상 중복')}});
 });
 
 console.log(`${checks} item checks passed.`);

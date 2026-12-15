@@ -11,6 +11,26 @@ Thumbs.db
 .browser-cache/
 .browser-profile/
 /local-backups/
+
+# Large Phase 4-B source meshes are kept in the external archive.
+/dist/assets/obstacles/bicycle-student.glb
+/dist/assets/obstacles/scooter-student.glb
+/dist/assets/obstacles/bicycle-student-optimized.glb
+/dist/assets/obstacles/scooter-student-optimized.glb
+test-artifacts/
+__pycache__/
+*.pyc
+*.blend1
+/building-assets/characters/*/*.glb
+/building-assets/obstacles/banners/*.png
+/building-assets/obstacles/banners/source-originals/
+/building-assets/obstacles/bicycle/backup-step2-20261215/
+/building-assets/obstacles/bicycle/*.png
+/building-assets/obstacles/bicycle/bicycle.glb
+/building-assets/obstacles/book-cart/book-cart.glb
+/building-assets/obstacles/previews/
+/dist/assets/obstacles/bicycle.glb
+/dist/assets/obstacles/book-cart.glb
 .aws/
 .thumbnails/
 .cache/

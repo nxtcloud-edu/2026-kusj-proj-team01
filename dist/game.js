@@ -7,16 +7,19 @@ import {createFrontScreens} from './front-screens.js';
 import {createGuidebook} from './guidebook.js';
 import {createResultsScreens} from './results-ui.js';
 import {readResults, saveResult, snapshotStats, yearReport} from './result-records.js';
+import {readItemTest} from './item-test.js';
+import {readProfessorTest} from './professor-test.js';
 
+const itemTest = readItemTest(location.search);
+const professorTest = readProfessorTest(location.search);
 let state = newGame();
 let lastFrame = 0;
 let event, eventRemaining = 0, eventLimit = 7;
-const BURN_APPROACH = 1.05;
 let burnTime = 0, burnTaps = 0, burnPenalty = 5;
 const YEAR_NOTICE_SECONDS = 1.85;
 let yearNoticeRemaining = 0, yearNoticeCaught = false;
 let helpFrom;
-const records = readResults();
+const records = itemTest ? {best: 0, runs: 0, endings: [], scores: []} : readResults();
 let student = 'boy';
 let yearOpening = snapshotStats(state), completedYears = [];
 
@@ -27,12 +30,14 @@ const runner = createRunner(document.getElementById('scene'), {
   onAction: action,
   sfx: ui.sfx,
   toast: ui.toast,
+  pickup: ui.pickup,
 });
 const front = createFrontScreens(document.getElementById('frontScreens'), {
   select: showCharacters,
   start: selected => {
     student = selected;
     runner.setStudent(student);
+    if (itemTest || professorTest) { start(); return; }
     state.mode = 'prologue';
     showPrologue(student, start);
   },
@@ -70,7 +75,7 @@ function showCharacters() {
 
 function start() {
   state = newGame();
-  state.student = student;   // 선택한 캐릭터('boy'/'girl'). 시나리오 문구가 성별에 따라 달라진다(scenarios.js 과팅 제안).
+  if (itemTest) state.year = itemTest.year;
   state.mode = 'running';
   yearOpening = snapshotStats(state);
   completedYears = [];
@@ -78,7 +83,7 @@ function start() {
   ui.clearModal();
   front.hide();
   results.hide();
-  ui.banner('1학년 · 낭만의 새내기');
+  if (!itemTest) ui.banner('1학년 · 낭만의 새내기');
   ui.updateHUD(state);
 }
 
@@ -136,11 +141,12 @@ function choose(index, timeout = false) {
   showResult(result.title, result.text, changes, timeout ? `시간 초과 · ${String.fromCharCode(65 + index)} 자동 선택` : '선택의 결과');
 }
 
-function showResult(title, text, changes, eyebrow, enterOnly = false) {
-  state.mode = enterOnly ? 'autoResult' : 'result';
+function showResult(title, text, changes, eyebrow) {
+  const eventResult = state.mode === 'choice';
+  state.mode = 'result';
   ui.sfx('success');
   ui.updateHUD(state);
-  ui.showResult(title, text, changes, continueGame, eyebrow, enterOnly);
+  ui.showResult(title, text, changes, continueGame, eyebrow, eventResult);
 }
 
 function continueGame() {
@@ -158,25 +164,18 @@ function forcedWork() {
     '통장 잔고 0원. 강제 알바!',
     '야간 편의점 근무로 생활비를 마련했습니다. 피로가 쌓이고, 재개 직후 3.5초 동안 달리는 속도가 줄어듭니다.',
     changes,
-    '강제 이벤트 · 생활비 부족', true,
+    '강제 이벤트 · 생활비 부족',
   );
 }
 
 function startBurnout() {
-  state.mode = 'burnIntro';
+  state.mode = 'burnout';
   burnTime = 0;
   burnTaps = 0;
   burnPenalty = 5;
   state.burnouts++;
   state.history.push(`${state.year}학년 · 번아웃`);
-  ui.showBurnIntro(prepareBurnout);
-}
-
-function prepareBurnout() {
-  if (state.mode !== 'burnIntro') return;
-  state.mode = 'burnCountdown';
-  burnTime = performance.now();
-  ui.showBurnCountdown();
+  ui.showBurnout(tapBurn);
 }
 
 function tapBurn() {
@@ -188,18 +187,9 @@ function tapBurn() {
 }
 
 function endBurnout() {
-  state.mode = 'burnResult';
-  const before = Math.round(state.fatigue);
   state.fatigue = 48;
-  ui.updateHUD(state);
-  ui.showBurnResult({
-    taps: burnTaps, seconds: burnPenalty, before, after: state.fatigue,
-    gap: state.gap, remaining: Math.max(0, state.gap - burnPenalty * BURN_APPROACH),
-  }, () => {
-    if (state.mode !== 'burnResult') return;
-    state.mode = 'burnPenalty';
-    ui.showBurnPenalty(burnPenalty);
-  });
+  state.mode = 'burnPenalty';
+  ui.showBurnPenalty(burnPenalty, burnTaps);
 }
 
 function beginCatch() {
@@ -231,15 +221,14 @@ function advanceYearNotice(dt) {
 }
 
 function finish(caught = false) {
-  if (state.mode === 'ended') return;
+  if (itemTest || state.mode === 'ended') return;
   const result = ending(state, caught);
   state.mode = 'ended';
   ui.sfx(caught ? 'lose' : 'success');
   const graduated = !caught && result.id !== 'delay';
   const report = yearReport(state, state.year, yearOpening, caught ? 'caught' : graduated ? 'graduated' : 'deferred', student);
-  const baseScore = report.score;
-  report.score = finalScore(baseScore, result.id);
-  const run = {...report, baseScore, caught, graduated, result, years: [...completedYears, report]};
+  const run = {...report, baseScore: report.score, score: finalScore(report.score, result.id),
+    caught, graduated, result, years: [...completedYears, report]};
   ui.clearModal();
   ui.updateHUD(state);
   results.showYear(report, () => results.showRegistration(run, nickname => {
@@ -274,9 +263,9 @@ function processSignal(signal) {
       state.history.push(`${state.year}학년 · 성적 우수 장학금`);
       showResult(
         '성적 우수 장학금!',
-        '학점 3.6 이상을 달성해 장학금을 받았습니다. 다만 교수님도 당신의 성적표를 보셨습니다.',
+        '학점 3.6을 넘겨 장학금 대상자가 되었습니다. 다만 교수님도 당신의 성적표를 보셨습니다.',
         apply(state, {money: 22, interest: 8}),
-        '성적 우수 보상', true,
+        '성적 우수 보상',
       );
       break;
     case 'year': showCompletedYear(); break;
@@ -284,6 +273,7 @@ function processSignal(signal) {
 }
 
 function action(input) {
+  if (itemTest && input === 'boost') return;
   if (state.mode === 'running' && input === 'boost') {
     if (useBoost(state)) { ui.sfx('success'); ui.toast('부스터! 피로도 +5'); }
     else if (state.boost <= 0) ui.toast('Not enough');
@@ -297,6 +287,11 @@ function renderFrame(time) {
   lastFrame = time;
   switch (state.mode) {
     case 'running':
+      if (itemTest || professorTest) {
+        state.elapsed += dt;
+        runner.step(state, dt);
+        break;
+      }
       processSignal(tick(state, dt));
       if (state.mode === 'running' && runner.step(state, dt)) beginCatch();
       break;
@@ -309,28 +304,14 @@ function renderFrame(time) {
     case 'yearNotice':
       advanceYearNotice(dt);
       break;
-    case 'burnCountdown': {
-      const left = 3 - (time - burnTime) / 1000;
-      if (left > 0) ui.updateBurnCountdown(Math.min(3, Math.ceil(left)));
-      else {
-        state.mode = 'burnout';
-        burnTime = time;
-        ui.showBurnout(tapBurn);
-        ui.sfx('choice');
-      }
+    case 'burnout':
+      burnTime += dt;
+      ui.updateBurnoutTimer(burnTime, burnPenalty);
+      if (burnTime >= 3) endBurnout();
       break;
-    }
-    case 'burnout': {
-      const elapsed = (time - burnTime) / 1000;
-      ui.updateBurnoutTimer(elapsed, burnPenalty);
-      if (elapsed >= 3) endBurnout();
-      break;
-    }
-    case 'burnPenalty': {
-      const spent = Math.min(dt, burnPenalty);
-      burnPenalty -= spent;
-      state.gap = Math.max(0, state.gap - spent * BURN_APPROACH);
-      if (state.gap < 1e-9) state.gap = 0;
+    case 'burnPenalty':
+      burnPenalty -= dt;
+      state.gap = Math.max(0, state.gap - dt * 1.05);
       ui.updateBurnPenalty(burnPenalty);
       if (state.gap <= 0) beginCatch();
       else if (burnPenalty <= 0) {
@@ -338,7 +319,6 @@ function renderFrame(time) {
         ui.toast('다시 달립니다. 피로도 48로 회복!');
       }
       break;
-    }
   }
   ui.frame(state, time, dt);
   const catchFinished = runner.render(state, time, dt);
@@ -363,17 +343,6 @@ document.addEventListener('keydown', event => {
   }
   if (state.mode === 'help' || state.mode === 'yearNotice') return;
   const key = event.code;
-  if (state.mode === 'autoResult' || state.mode === 'burnResult') {
-    const enter = key === 'Enter' || key === 'NumpadEnter';
-    if (enter || key === 'Space') event.preventDefault();
-    if (enter && !event.repeat) ui.continueResult();
-    return;
-  }
-  if (state.mode === 'burnIntro' || state.mode === 'burnCountdown') {
-    if (key === 'Enter' || key === 'NumpadEnter' || key === 'Space') event.preventDefault();
-    if (!event.repeat && (key === 'Enter' || key === 'NumpadEnter')) prepareBurnout();
-    return;
-  }
   if (state.mode === 'intro' || state.mode === 'characterSelect') {
     if (key === 'Escape' && state.mode === 'characterSelect') showIntro();
     else if (state.mode === 'intro' && event.target === document.body &&

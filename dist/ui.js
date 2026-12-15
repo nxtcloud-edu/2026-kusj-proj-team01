@@ -4,7 +4,7 @@ const seasons = ['봄', '여름', '가을', '겨울'];
 const campusPhotos = ['spring-campus-single-banner.png', 'summer-campus-shared.png',
   'autumn-campus-final.png', 'winter-background.png'];
 const deltaFormat = new Intl.NumberFormat('ko-KR', {signDisplay: 'exceptZero', maximumFractionDigits: 2});
-const hudStats = [
+export const hudStats = [
   {key: 'gpa', label: '학점', max: 4.5, icon: 'M2 8l10-5 10 5-10 5-10-5zm4 2v6l6 3 6-3v-6m4-2v7'},
   {key: 'spec', label: '취업 스펙', max: 100, icon: 'M3 7h18v13H3zM8 7V4h8v3M3 12h18m-11-1h4v3h-4z'},
   {key: 'money', label: '재산', max: 80, icon: 'M20 7c0 5-16 5-16 0s16-5 16 0zm0 0v10c0 5-16 5-16 0V7m0 5c0 5 16 5 16 0'},
@@ -35,6 +35,7 @@ export function createUI() {
   function toast(text){$('toast').textContent=text;$('toast').classList.add('show');toastUntil=performance.now()+2600;}
   function banner(text){$('banner').textContent=text;$('banner').classList.add('show');bannerUntil=performance.now()+2200;}
   function bind(id,fn){$(id)?.addEventListener('click',fn);}
+  function changeTags(changes){return changes.map(([k,n])=>`<span class="tag">${labels[k]||k} ${n>0?'+':''}${k==='gpa'?n.toFixed(2):k==='money'?n.toFixed(1):Math.round(n)}${k==='gap'?' m':k==='boost'||k==='slow'?'초':''}</span>`).join('');}
 
   function showPause(resume, start, help, home) {
     modal.innerHTML = `<section class="run-pause-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
@@ -98,7 +99,7 @@ export function createUI() {
 
   function showChoice(state, event, eventLimit, choose) {
     // 선택지에는 제목만 보여 준다. 수치 변화는 고른 뒤 결과 카드에서 공개한다.
-    modal.innerHTML = `<section class="run-event-card" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
+    modal.innerHTML = `<section class="run-event-card" data-season="${state.year}" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
       <div class="run-event-top">
         <div class="run-event-label"><span aria-hidden="true">▤</span> 캠퍼스 이벤트 <small>${state.year}학년 · ${state.eventIndex+1}/${eventTimes(state).length}</small></div>
         <div class="run-event-clock"><small>선택까지</small> <b id="countdown">${eventLimit.toFixed(1)}</b><small> 초</small>
@@ -119,104 +120,86 @@ export function createUI() {
     $('eventTitle').focus({preventScroll: true});
   }
 
-  function showResult(title, text, changes, next, eyebrow, enterOnly = false) {
-    const adverseOnIncrease = ['fatigue', 'interest', 'slow'];
-    const outcome = changes.map(([key, value]) => {
-      const shown = key === 'fatigue' ? Math.round(value) : value;   // 피로도는 정수로 표시
-      const direction = Math.sign(shown) * (adverseOnIncrease.includes(key) ? -1 : 1);
-      const unit = {money: '만원', gap: 'm', boost: '초', slow: '초'}[key] || '';
-      return `<div><dt>${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(shown)}${unit}</dd></div>`;
-    }).join('');
-    modal.innerHTML = `<section class="run-event-card run-event-result" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
-      <div class="run-event-label"><span aria-hidden="true">▤</span> ${eyebrow}</div>
-      <h2 id="eventTitle" tabindex="-1">${title}</h2><p>${text}</p>
-      <div class="run-event-foot"><strong>실제 스탯 변화</strong>${outcome ? `<dl class="run-event-deltas">${outcome}</dl>` : '<p>이번 선택에서 바뀐 수치가 없습니다.</p>'}</div>
-      <button type="button" class="run-event-option run-event-continue" id="continueBtn">계속 달리기${enterOnly ? ' <kbd>Enter</kbd>' : ''}</button>
-    </section>`;
-    $('eventTitle').focus({preventScroll: true});
+  function showResult(title, text, changes, next, eyebrow, eventResult) {
+    if (eventResult) {
+      const adverseOnIncrease = ['fatigue', 'interest', 'slow'];
+      const outcome = changes.map(([key, value]) => {
+        const shown = key === 'fatigue' ? Math.round(value) : value;   // 피로도는 정수로 표시
+        const direction = Math.sign(shown) * (adverseOnIncrease.includes(key) ? -1 : 1);
+        const unit = {money: '만원', gap: 'm', boost: '초', slow: '초'}[key] || '';
+        const stat = hudStats.find(entry => entry.key === key);
+        return `<div><dt>${stat ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${stat.icon}"/></svg>` : ''}${labels[key] || key}</dt><dd data-direction="${direction}">${deltaFormat.format(shown)}${unit}</dd></div>`;
+      }).join('');
+      modal.innerHTML = `<section class="run-event-card run-event-result" data-season="${$('year').dataset.season || 1}" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
+        <div class="run-event-label"><span aria-hidden="true">▤</span> ${eyebrow}</div>
+        <h2 id="eventTitle" tabindex="-1">${title}</h2><p>${text}</p>
+        <div class="run-event-foot"><strong>실제 스탯 변화</strong>${outcome ? `<dl class="run-event-deltas">${outcome}</dl>` : '<p>이번 선택에서 바뀐 수치가 없습니다.</p>'}</div>
+        <button type="button" class="run-event-option run-event-continue" id="continueBtn">계속 달리기</button>
+      </section>`;
+      $('eventTitle').focus({preventScroll: true});
+    } else {
+      modal.innerHTML = `<section class="panel"><div class="eyebrow">${eyebrow}</div><h2>${title}</h2><p class="lead">${text}</p><div class="tags">${changeTags(changes)}</div><button class="primary" id="continueBtn">계속 달리기</button><p class="micro">SPACE 또는 ENTER로 계속</p></section>`;
+    }
     bind('continueBtn', next);
-  }
-
-  function burnCard(title, body) {
-    modal.innerHTML = `<section class="run-event-card run-event-result run-burn" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
-      <div class="run-event-label">캠퍼스 이벤트 · 번아웃</div>
-      <h2 id="eventTitle" tabindex="-1">${title}</h2>${body}
-    </section>`;
-    $('eventTitle').focus({preventScroll:true});
-  }
-
-  function showBurnIntro(ready) {
-    burnCard('더는… 못 달리겠어요!', `
-      <p>피로도가 100에 도달했어요. 멈춘 동안 교수님이 따라붙어요!</p>
-      <div class="run-event-foot">
-        <strong>정지 시간을 줄이세요</strong>
-        <p>카운트다운이 끝나면 3초 동안 <b>Space</b> 키를 연타하거나 화면의 버튼을 빠르게 눌러 주세요.</p>
-        <p>한 번에 0.25초씩, 16번 누르면 5초에서 <b>최소 1초</b>까지 줄어들어요.</p>
-      </div>
-      <button type="button" class="run-event-option run-event-continue" id="burnReady">3초 카운트다운 시작 <kbd>Enter</kbd></button>`);
-    bind('burnReady', ready);
-  }
-
-  function showBurnCountdown() {
-    burnCard('연타를 준비하세요!', `
-      <div class="burn-value" id="burnCountdown" role="status">3</div>
-      <p>숫자가 사라지면 Space 키나 버튼을 연타하세요.</p>`);
-  }
-
-  function updateBurnCountdown(seconds) {
-    const clock = $('burnCountdown');
-    if (clock.textContent !== String(seconds)) clock.textContent = seconds;
   }
 
   function showBurnout(tapBurn) {
-    burnCard('지금 연타하세요!', `
-      <div class="burn-value" id="burnCount">0회</div>
-      <progress id="burnBar" max="3" value="3" aria-label="남은 연타 시간"></progress>
-      <p id="burnInfo">남은 시간 3.0초 · 정지 페널티 5.0초</p>
-      <button type="button" class="run-event-option run-event-continue" id="burnTap">힘내라, 학부생! <kbd>Space</kbd></button>`);
+    modal.innerHTML = `<section class="panel"><div class="eyebrow">BURNOUT · 비상 상황</div><h2>더는… 못 달리겠어요!</h2><p>3초 동안 SPACE 또는 아래 버튼을 연타하세요.<br>정지 페널티를 5초에서 최소 1초까지 줄일 수 있습니다.</p><div class="timer"><i id="burnBar"></i></div><div class="burnCount" id="burnCount">0회</div><p id="burnInfo">남은 시간 3.0초 · 정지 페널티 5.0초</p><button class="primary burnButton" id="burnTap">힘내라, 학부생! · SPACE</button></section>`;
     bind('burnTap', tapBurn);
   }
 
-  function showBurnResult({taps, seconds, before, after, gap, remaining}, next) {
-    const saved = 5 - seconds;
-    const meter = value => Number(value.toFixed(2));
-    burnCard('번아웃 결과', `
-      <p><b>${taps}회 연타</b> · ${saved ? '정지 시간 ' + saved + '초 단축' : '정지 시간 단축 없음'}</p>
-      <dl class="burn-summary">
-        <div><dt>정지 페널티</dt><dd>${seconds}초</dd></div>
-        <div><dt>피로도</dt><dd>${before} → ${after}</dd></div>
-        <div><dt>예상 추격 거리</dt><dd>${meter(gap)} → ${meter(remaining)}m</dd></div>
-      </dl>
-      <p class="burn-warning">${remaining > 0
-        ? '정지하는 동안 교수님이 ' + meter(gap - remaining) + 'm 다가와요.'
-        : '정지 시간이 끝나기 전에 교수님에게 잡혀요!'}</p>
-      <button type="button" class="run-event-option run-event-continue" id="continueBtn">계속하기 <kbd>Enter</kbd></button>`);
-    bind('continueBtn', next);
+  function showBurnPenalty(burnPenalty, burnTaps) {
+    modal.innerHTML = `<section class="panel"><div class="eyebrow">교수님이 다가옵니다</div><h2>잠깐, 숨 고르는 중…</h2><div class="burnCount" id="penaltyClock">${burnPenalty.toFixed(1)}초</div><p>교수님의 발소리가 들립니다. 연타 ${burnTaps}회로 정지 시간을 줄였습니다.</p></section>`;
   }
 
-  function showBurnPenalty(seconds) {
-    burnCard('잠깐, 숨 고르는 중…', `
-      <div class="burn-value" id="penaltyClock">${seconds.toFixed(2)}초</div>
-      <p>교수님이 다가오고 있어요!</p>`);
+  const pickupUnits = {gap: 'm', money: '만원', charge: '%p'};
+  const pickupLabels = {...labels, spec: '스펙', gap: '거리', charge: '부스터', interest: '관심도'};
+  let pickupUntil = 0;
+  function pickup(state, name, score, changes) {
+    const line = $('coinCount');
+    line.replaceChildren();
+    const title = document.createElement('strong');
+    title.className = 'pickup-title';
+    title.textContent = name;
+    line.append(title);
+    if (score) {
+      const points = document.createElement('span');
+      points.className = 'pickup-score';
+      points.textContent = `점수 +${score}`;
+      line.append(points);
+    }
+    for (const [key, delta] of changes) {
+      if (!delta) continue;
+      const effect = document.createElement('span');
+      const favorable = Math.sign(delta) * (['fatigue', 'interest', 'slow'].includes(key) ? -1 : 1);
+      effect.className = 'pickup-effect ' + (favorable > 0 ? 'positive' : 'negative');
+      effect.textContent = `${pickupLabels[key] || key} ${delta > 0 ? '+' : ''}${Number(delta.toFixed(2))}${pickupUnits[key] || ''}`;
+      line.append(effect);
+    }
+    line.classList.toggle('pickup-special', changes.length > 0);
+    line.style.animation = 'none';
+    void line.offsetWidth;
+    line.style.animation = '';
+    line.hidden = false;
+    pickupUntil = state.elapsed + 1.25;
+    updateHUD(state);
   }
 
   function updateHUD(state) {
     $('year').textContent = `${state.year}학년 · ${seasons[state.year - 1]}`;
     $('year').dataset.season = state.year;
     $('score').textContent = String(Math.floor(state.score)).padStart(6,'0');
-    $('coinCount').textContent = state.coins;
-    $('gapText').textContent = `${state.gap.toFixed(1)} m`;
-    $('chase').querySelector('small').textContent = state.slow > 0 ? '감속 중' : '추격 거리';
+    $('gapText').textContent = `${state.gap.toFixed(2)} m`;
     $('danger').classList.toggle('active', state.mode === 'running' && state.gap < 7);
     $('chase').classList.toggle('run-near', state.gap < 7);
     for (const {key, max} of hudStats) {
-      const value = key === 'gpa' ? state.gpa.toFixed(2) : Math.round(state[key]);
+      const value = key === 'gpa' ? state.gpa.toFixed(2) : Number(state[key].toFixed(1));
       $('hud-' + key).textContent = key === 'gpa' ? value + ' / 4.5' : key === 'money' ? state.money.toFixed(1) + '만' : value;
       $('meter-' + key).value = clamp(state[key], 0, max);
     }
     const active = state.boost > 0;
     const ready = state.charge >= 100 && !active;
-    $('boostLabel').textContent = active ? `가속 ${state.boost.toFixed(1)}초` : ready ? '부스터 준비' : '부스터';
+    $('boostLabel').textContent = active ? `SHIFT · 가속 ${state.boost.toFixed(1)}초` : ready ? 'SHIFT · 부스터 준비' : 'SHIFT · 부스터';
     $('boostBar').value = state.charge;
     $('boostBox').classList.toggle('run-ready', ready || active);
     $('boostTouch').style.setProperty('--charge', `${clamp(state.charge, 0, 100)}%`);
@@ -233,8 +216,8 @@ export function createUI() {
 
   function updateBurnoutTimer(elapsed, penalty) {
     const remaining = Math.max(0, 3 - elapsed);
-    $('burnBar').value = remaining;
-    $('burnInfo').textContent = `남은 시간 ${remaining.toFixed(1)}초 · 정지 페널티 ${penalty.toFixed(2)}초`;
+    $('burnBar').style.width = `${remaining / 3 * 100}%`;
+    $('burnInfo').textContent = `남은 시간 ${remaining.toFixed(1)}초 · 정지 페널티 ${penalty.toFixed(1)}초`;
   }
 
   function updateBurnTaps(taps) {
@@ -242,10 +225,14 @@ export function createUI() {
   }
 
   function updateBurnPenalty(penalty) {
-    $('penaltyClock').textContent = `${Math.max(0, penalty).toFixed(2)}초`;
+    $('penaltyClock').textContent = `${Math.max(0, penalty).toFixed(1)}초`;
   }
 
   function frame(state, time, dt) {
+    if (pickupUntil && (state.mode !== 'running' || state.elapsed >= pickupUntil)) {
+      $('coinCount').hidden = true;
+      pickupUntil = 0;
+    }
     if (time > toastUntil) $('toast').classList.remove('show');
     if (time > bannerUntil) $('banner').classList.remove('show');
     if (Math.floor(time / 100) !== Math.floor((time - dt * 1000) / 100)) updateHUD(state);
@@ -285,8 +272,8 @@ export function createUI() {
   function ready() { $('loading').remove(); }
 
   return {
-    showPause, showYearNotice, fadeYearNotice, showChoice, showResult, showBurnIntro, showBurnCountdown, updateBurnCountdown, showBurnout, showBurnResult, showBurnPenalty,
+    showPause, showYearNotice, fadeYearNotice, showChoice, showResult, showBurnout, showBurnPenalty,
     updateHUD, updateChoiceTimer, updateBurnoutTimer, updateBurnTaps, updateBurnPenalty,
-    frame, bindControls, clearModal, continueResult, ready, sfx, toast, banner, toggleSound, soundEnabled: () => sound,
+    frame, bindControls, clearModal, continueResult, ready, sfx, toast, pickup, banner, toggleSound, soundEnabled: () => sound,
   };
 }

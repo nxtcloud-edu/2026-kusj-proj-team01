@@ -40,12 +40,67 @@ export function tick(s,dt){
  return null;
 }
 export function hit(s){if(s.invulnerable>0)return false;s.gap=clamp(s.gap-HIT_GAP,0,24);s.fatigue=clamp(s.fatigue+7,0,100);s.hits++;s.combo=0;s.slow=Math.max(s.slow,1.15);s.invulnerable=1.4;return true;}
-export function collect(s){s.coins++;s.score+=80;s.gap=clamp(s.gap+.05,0,24);s.fatigue=Math.max(0,s.fatigue-.35);}
+// 재산은 만원, 거리는 m, 부스터는 충전 게이지(0~100) 단위다.
+export const ITEM_REWARDS = {
+  'star-point': {gap: .05},
+  textbook: {gpa: .03, fatigue: .5},
+  exam_notes: {gpa: .06, fatigue: 1},
+  certificate: {spec: 2, fatigue: 1},
+  pillow: {fatigue: -2, charge: .5, gap: -.15},
+  headphones: {fatigue: -1, charge: 2, gap: -.05},
+  energy_drink: {charge: 5, fatigue: -.5},
+  alcohol_bottle: {interest: -2, fatigue: .5},
+  friend_message: {fatigue: -1, gap: .15},
+  cash_bundle: {money: 1},
+  scholarship: {money: 5, interest: 3},
+  resume: {spec: 1},
+  trophy: {spec: 2.5, interest: 2},
+  briefcase: {spec: 1.5, money: .5},
+  research_paper: {gpa: .05, spec: 1.5},
+  laptop: {gpa: .02, spec: .5},
+};
+export const ITEM_SCORE = 80;
+
+export function collect(s, modelId = 'star-point') {
+  const reward = ITEM_REWARDS[modelId];
+  s.score += ITEM_SCORE;
+  const changes = [];
+  for (const [key, amount] of Object.entries(reward)) {
+    const before = s[key];
+    changeStat(s, key, amount);
+    // Preserve fractional running costs while avoiding drift at grade thresholds.
+    s[key] = Number(s[key].toFixed(10));
+    const delta = Number((s[key] - before).toFixed(10));
+    if (delta) changes.push([key, delta]);
+  }
+  return changes;
+}
 export function dodge(s){s.dodges++;s.combo++;s.score+=140;s.gap=clamp(s.gap+.12,0,24);}
 export function useBoost(s){if(s.mode!=='running'||s.charge<100||s.boost>0)return false;s.boost=BOOST_DURATION;s.charge=0;s.fatigue=clamp(s.fatigue+BOOST_FATIGUE,0,100);return true;}
 export function rates(s){return s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];}
 export function rollStudy(s,rng=Math.random){const p=rates(s),v=rng();return v<p[0]?0:v<p[0]+p[1]?1:2;}
-export function apply(s,delta){const changes=[];for(const [key,n]of Object.entries(delta)){if(key==='flag'){for(const flag of Array.isArray(n)?n:[n])s.flags[flag]=true;continue;}const old=s[key];if(key==='gpa')s[key]=clamp(old+n,0,4.5);else if(['spec','fatigue','interest'].includes(key))s[key]=clamp(old+n,0,100);else if(key==='gap')s[key]=clamp(old+n,0,24);else if(key==='money')s.money=roundMoney(old+n);else s[key]=Math.max(0,old+n);const d=s[key]-old;if(Math.abs(d)>.01)changes.push([key,d]);}return changes;}
+function changeStat(s, key, amount) {
+  const value = s[key] + amount;
+  if (key === 'gpa') s.gpa = clamp(value, 0, 4.5);
+  else if (['spec','fatigue','interest','charge'].includes(key)) s[key] = clamp(value, 0, 100);
+  else if (key === 'gap') s.gap = clamp(value, 0, 24);
+  else if (key === 'money') s.money = roundMoney(value);
+  else s[key] = Math.max(0, value);
+}
+export function apply(s, delta) {
+  const changes = [];
+  for (const [key, n] of Object.entries(delta)) {
+    if (key === 'flag') {
+      for (const flag of Array.isArray(n) ? n : [n]) s.flags[flag] = true;
+      continue;
+    }
+    const old = s[key];
+    changeStat(s, key, n);
+    const d = s[key] - old;
+    if (Math.abs(d) > .01) changes.push([key, d]);
+  }
+  return changes;
+}
 export function finalScore(points, id) {
   return Math.floor(points) + (id === 'big' ? 10000 : id === 'job' ? 6000 : id === 'prepare' ? 3000 : 0);
 }

@@ -27,7 +27,7 @@
   font: bold 25px/1 Georgia, serif;
   box-shadow: 0 2px 6px #36254362;
 }
-#hud .run-year, .run-score, .run-stats, .run-coin, #hud .run-boost, #hud .run-chase {
+#hud .run-year, .run-score, .run-stats, #hud .run-boost, #hud .run-chase {
   position: relative;
   display: flex;
   align-items: center;
@@ -71,14 +71,25 @@
 .run-stat-interest { --fill: #d8b2fa; }
 .run-stat svg { width: clamp(14px, 1.38vw, 26px); height: auto; fill: none; stroke: var(--fill); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .run-stat small { font-size: clamp(10px, .79vw, 15px); }
-.run-stat b, .run-coin b, .run-chase b { font-size: clamp(14px, 1vw, 21px); }
+.run-stat b, .run-chase b { font-size: clamp(14px, 1vw, 21px); }
 .run-stat meter { grid-column: 1 / -1; }
 .run-hud meter { appearance: none; display: block; width: 100%; height: 7px; }
 .run-hud meter::-webkit-meter-bar { height: 7px; background: #c8a9d146; border: 1px solid #fff3f799; border-radius: 9px; box-shadow: none; }
 .run-hud meter::-webkit-meter-optimum-value { background: var(--fill); border-radius: 9px; }
 .run-hud meter::-moz-meter-bar { background: var(--fill); border-radius: 9px; }
-.run-coin { color: #ffe0a0; gap: 5px; }
-.run-coin span { display: grid; place-items: center; border: 2px double #fff7cf; border-radius: 50%; width: 20px; height: 20px; background: #b9743e; font-size: 12px; }
+.run-pickup {
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px auto 0;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: #392c49ed;
+  color: #ffedbd;
+  font-size: clamp(11px, 1vw, 15px);
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
 #hud .run-boost { --fill: #ffda89; display: grid; grid-template-columns: auto minmax(47px, 1fr); gap: 2px 6px; }
 #hud .run-boost small { margin: 0; color: #fff1cb; }
 .run-bolt { grid-row: 1 / 3; font: bold 31px/.9 Georgia, serif; color: #ffd581; }
@@ -117,6 +128,7 @@
     background: #50405bea;
   }
   .run-hud:has(#statsToggle[aria-expanded="true"]) .run-stats { display: flex; }
+  .run-hud:has(#statsToggle[aria-expanded="true"]) + .run-pickup { margin-top: 65px; }
   #statsToggle { display: inline-block; }
   .run-aux { display: none; }
 }
@@ -124,10 +136,9 @@
   #hud { padding-inline: 5px; }
   .run-hud { gap: 4px; }
   .run-crest { width: 29px; font-size: 18px; }
-  #hud .run-year, .run-score, .run-coin, #hud .run-boost, #hud .run-chase { min-height: 37px; padding: 3px 5px; }
+  #hud .run-year, .run-score, #hud .run-boost, #hud .run-chase { min-height: 37px; padding: 3px 5px; }
   #hud .run-year { font-size: 10px; }
-  .run-score b, .run-coin b, .run-chase b { font-size: 12px; }
-  .run-coin span { width: 13px; height: 13px; font-size: 8px; }
+  .run-score b, .run-chase b { font-size: 12px; }
   #hud .run-boost { grid-template-columns: auto minmax(26px, 1fr); gap: 1px 2px; }
   #hud .run-boost small { font-size: 9px; }
   .run-bolt { font-size: 20px; }

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="guidebook.css">
 <link rel="stylesheet" href="in-game-ui.css">
 <link rel="stylesheet" href="results-ui.css">
+<link rel="stylesheet" href="final-ui.css">
 </head>
 <body>
 <main id="game" aria-label="캠퍼스 러닝 게임">
@@ -20,8 +21,7 @@
   <b id="year" class="run-year">1학년 · 봄</b>
   <div class="run-score"><small>점수</small><b id="score">000000</b></div>
   <div id="stats" class="run-stats" aria-label="개별 능력치"></div>
-  <div class="run-coin" aria-label="코인"><span aria-hidden="true">✦</span><b id="coinCount">0</b></div>
-  <div id="boostBox" class="run-boost"><span class="run-bolt" aria-hidden="true">ϟ</span><small id="boostLabel">부스터</small><meter id="boostBar" min="0" max="100" value="0" aria-label="부스터 충전량"></meter></div>
+  <div id="boostBox" class="run-boost"><span class="run-bolt" aria-hidden="true">ϟ</span><small id="boostLabel">SHIFT 부스터</small><meter id="boostBar" min="0" max="100" value="0" aria-label="부스터 충전량"></meter></div>
   <div id="chase" class="run-chase"><small>추격 거리</small><b id="gapText">16.0 m</b></div>
   <div class="run-actions">
    <button type="button" id="statsToggle" class="run-icon" aria-controls="stats" aria-expanded="false" aria-label="능력치 펼치기">▥</button>
@@ -30,6 +30,7 @@
    <button type="button" id="pauseBtn" class="run-icon run-pause" aria-label="일시정지">Ⅱ</button>
   </div>
  </div>
+ <div id="coinCount" class="run-pickup" hidden></div>
 </header>
 <div id="toast" role="status"></div><div id="banner"></div>
 <div id="bottomHud"><div class="hint"><kbd>←</kbd><kbd>→</kbd> 이동 <kbd>SPACE</kbd> 점프 <kbd>↓</kbd> 슬라이딩 <kbd>SHIFT</kbd> 부스터 <kbd>P</kbd> 일시정지</div></div>

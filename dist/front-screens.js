@@ -11,9 +11,9 @@ function iconButton(id, label, symbol) {
   return `<button type="button" class="front-icon" id="${id}" aria-label="${label}"><span aria-hidden="true">${symbol}</span></button>`;
 }
 
-function menuButton(id, label, symbol) {
+function menuButton(id, label) {
   return `<button type="button" class="front-button" id="${id}">
-    <span class="front-symbol" aria-hidden="true">${symbol}</span>${label}</button>`;
+    ${label}</button>`;
 }
 
 export function createFrontScreens(root, {select, start, story, home, help, toggleSound, soundEnabled, ranking, collection}) {
@@ -41,7 +41,7 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
 
   function bindSettings(id) {
     bindPanelTrigger(id, () => {
-      openPanel(id, '설정', '<button type="button" class="front-button" id="frontSound">효과음</button>');
+      openPanel(id, '설정', `<button type="button" class="front-button" id="frontSound">효과음</button>${id === 'settingsBtn' ? '<button type="button" class="front-button" id="frontStory">스토리 보기</button>' : ''}`);
       if (get('frontPanel').hidden) return;
       const button = get('frontSound');
       const update = () => {
@@ -50,6 +50,7 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
       };
       update();
       button.addEventListener('click', () => { toggleSound(); update(); });
+      get('frontStory')?.addEventListener('click', () => story(student));
       button.focus();
     });
   }
@@ -58,7 +59,7 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
     root.dataset.screen = 'main';
     root.hidden = false;
     root.innerHTML = `${brand}
-      <div class="front-tools">${iconButton('introCollection', '엔딩 컬렉션', '▤')}${iconButton('introHelp', '게임 설명', '?')}</div>
+      <div class="front-tools">${iconButton('settingsBtn', '설정', '⚙')}</div>
       <div class="front-portraits" aria-hidden="true">
         <img class="portrait-boy" src="${art}student-boy.png" alt="">
         <img class="portrait-girl" src="${art}student-girl.png" alt="">
@@ -66,20 +67,16 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
       <div class="front-menu">
         <div class="front-title">
           <h1>교수님,<br>저는 <em>취업할</em> 건데요?</h1>
-          <p class="front-ribbon">CAMPUS RUN</p>
         </div>
         <nav class="front-menu-buttons" aria-label="메인 메뉴">
-          <button type="button" class="front-button front-primary" id="startBtn"><span aria-hidden="true">▶</span> 게임 시작</button>
-          ${menuButton('storyBtn', '스토리', '▤')}
-          ${menuButton('characterBtn', '캐릭터 선택', '♟')}
-          ${menuButton('recordsBtn', '기록', '★')}
-          ${menuButton('settingsBtn', '설정', '⚙')}
+          <button type="button" class="front-button front-primary" id="startBtn"><span aria-hidden="true">▶</span> START</button>
+          ${menuButton('introCollection', 'ENDING')}
+          ${menuButton('recordsBtn', 'RANKING')}
+          ${menuButton('introHelp', 'HOW TO PLAY')}
         </nav>
       </div>
       <aside class="front-panel" id="frontPanel" hidden></aside>`;
     bind('startBtn', select);
-    bind('storyBtn', () => story(student));
-    bind('characterBtn', select);
     bind('introHelp', help);
     bind('introCollection', collection);
     bind('recordsBtn', ranking);
@@ -93,8 +90,7 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
     root.innerHTML = `${brand}
       <div class="front-tools">${iconButton('selectSettings', '설정', '⚙')}${iconButton('selectHome', '홈', '⌂')}</div>
       <div class="selection-title">
-        <p lang="en">Character Select</p>
-        <h1 id="selectionTitle">주인공을 선택하세요!</h1>
+        <h1 id="selectionTitle" lang="en">SELECT CHARACTER</h1>
       </div>
       <form id="studentForm" class="selection-form">
         <div class="selection-cards" role="radiogroup" aria-labelledby="selectionTitle">
@@ -104,7 +100,7 @@ export function createFrontScreens(root, {select, start, story, home, help, togg
             <span class="student-label">${label}</span><span class="student-check" aria-hidden="true">✓</span>
           </label>`).join('')}
         </div>
-        <button type="submit" class="front-button front-primary" id="confirmStudent"><span aria-hidden="true">▶</span> 선택하고 시작하기</button>
+        <button type="submit" class="front-button front-primary" id="confirmStudent"><span aria-hidden="true">▶</span> START</button>
       </form>
       <aside class="front-panel" id="frontPanel" hidden></aside>`;
     const form = get('studentForm');

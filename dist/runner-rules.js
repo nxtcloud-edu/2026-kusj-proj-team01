@@ -117,8 +117,22 @@ export function contactWindowForDepth(depth) {
 
 // kind별 히트박스(hb)로 장애물을 피했는지 판정한다. hb는 obstacles.js의 KIND_HITBOX 항목.
 //  jump: 발 높이가 clearHeight보다 커야 함 / slide: 슬라이딩 중이고 발 높이가 slideMax 미만 / dodge: 옆 레인으로 벗어나야 함
-export function isAvoidedBy(hb, laneX, itemLane, height, slideTime) {
-  if (Math.abs(laneX - laneToX(itemLane)) >= hb.halfWidth) return true;
+export function isAvoidedBy(hb, laneX, itemLane, height, slideTime, occupiedLanes) {
+  if (occupiedLanes?.length) {
+    // Lane changes are continuous, but collision ownership is lane-based;
+    // use a narrow center band so passing through the gap does not create a
+    // second penalty while moving toward the safe lane.
+    const inOccupiedLane = occupiedLanes.some(l => Math.abs(laneX - laneToX(l)) < .4);
+    if (!inOccupiedLane) return true;
+    if (hb.mode === 'jump') return height > hb.clearHeight;
+    if (hb.mode === 'slide') return slideTime > 0 && height < hb.slideMax;
+    return false;
+  }
+  const span = hb.laneSpan && !Number.isInteger(itemLane) ? hb.laneSpan : hb.halfWidth;
+  const lateral = Math.abs(laneX - laneToX(itemLane));
+  // Preserve the documented halfWidth boundary while allowing banner's
+  // wider two-lane span between the exact boundary and its outer edge.
+  if (lateral >= span) return true;
   if (hb.mode === 'jump') return height > hb.clearHeight;
   if (hb.mode === 'slide') return slideTime > 0 && height < hb.slideMax;
   return false;
@@ -175,7 +189,7 @@ export function sweepItem(item, zBefore, zAfter, motion) {
     } else {
       // 위협 판정: 장애물 레인 근처(판정 반폭 + THREAT_MARGIN)까지 다가왔다면 "피한 것"이고, 멀리 떨어진 레인을 그냥 지나갔다면 보상 대상이 아니다
       if (Math.abs(m.laneX - laneToX(item.lane)) <= Math.max((hb ? hb.halfWidth : NEAR_DISTANCE) + THREAT_MARGIN, LANE_WIDTH * 1.05)) threatened = true;   // 옆 레인까지는 위협, 두 레인 이상 떨어지면 아님
-      if (!(hb ? isAvoidedBy(hb, m.laneX, item.lane, h, m.slideTime) : isObstacleAvoided(item.type, m.laneX, item.lane, h, m.slideTime))) {
+      if (!(hb ? isAvoidedBy(hb, m.laneX, item.lane, h, m.slideTime, item.occupiedLanes) : isObstacleAvoided(item.type, m.laneX, item.lane, h, m.slideTime))) {
         item.done = true; return { outcome: 'hit' };
       }
     }
@@ -237,6 +251,9 @@ export const planSignature = plan => plan.filter(p => p.type !== 'coin').map(p =
 // 상태를 가진 생성기. next(year)는 planRow와 같은 형식의 계획을 반환한다.
 // 후보는 planRow(year, rng)에서 뽑으므로 학년별 장애물 구성 확률은 기존과 같다.
 export function createRowPlanner(rng = Math.random, { maxAttempts = 8, coinGapSeconds = MIN_COIN_GAP_SECONDS, features = false } = {}) {
+  // Raised decks and jump pads were retired from the production obstacle set.
+  // Keep the option for old callers, but never emit those feature rows.
+  features = false;
   let history = [];
   let recentKinds = [];
   // features=true일 때만 사용하는 상태: 고가 데크·점프대 구간, 위험 코인, 이동 장애물 (기본값 false는 3-1과 완전히 같다)
@@ -332,9 +349,9 @@ export function createRowPlanner(rng = Math.random, { maxAttempts = 8, coinGapSe
     }
     if (!sp && obstacles.length === 1) {             // 이동 장애물은 특수 구간이 아닌 단일 장애물 줄에서만
       const o = obstacles[0];
-      if (o.kind === 'bike' && rng() < BIKE_MOVE_CHANCE) {
+      if ((o.kind === 'bike' || o.kind === 'scooter') && rng() < BIKE_MOVE_CHANCE) {
         const xb = laneToX(o.lane), side = xb > 0 ? -1 : xb < 0 ? 1 : (rng() < .5 ? -1 : 1);
-        o.move = { x0: side * BIKE_EDGE_X, z0: BIKE_MOVE_Z0, z1: BIKE_MOVE_Z1, wheelR: .4 };
+        o.move = { x0: side * BIKE_EDGE_X, z0: BIKE_MOVE_Z0, z1: BIKE_MOVE_Z1, wheelR: o.kind === 'bike' ? .4 : .3 };
       } else if (o.kind === 'cart' && year >= 2 && rng() < CART_MOVE_CHANCE) {
         const from = [-1, 0, 1].find(l => l !== o.lane && l !== coin);
         if (Math.abs(from - o.lane) === 1) o.move = { x0: laneToX(from), z0: CART_MOVE_Z0, z1: CART_MOVE_Z1, wheelR: .2 };
@@ -343,7 +360,7 @@ export function createRowPlanner(rng = Math.random, { maxAttempts = 8, coinGapSe
   };
 
   return {
-    force(name) { forced = name; },                  // 개발용: 다음 줄에서 특수 구간('deck' | 'pad')을 시작
+    force(name) { forced = name; },
     next(year, path = 'road') {
       const ctx = features ? beginRow(year) : null;
       const constraint = ctx ? ctx.constraint : null;
@@ -354,10 +371,18 @@ export function createRowPlanner(rng = Math.random, { maxAttempts = 8, coinGapSe
       for (const p of plan) {
         if (p.type === 'coin') continue;
         p.kind = pickKind(p.type, year, rng, recentKinds.slice(-4), path);
+        // Feature sections reserve their lanes for jump-pad/deck traversal;
+        // keep a full-width banner out of those non-sliding sequences.
+        if (p.kind === 'banner') {
+          p.occupiedLanes = [-1, 0, 1];
+          p.visualLane = 0;
+        }
         recentKinds.push(p.kind);
       }
       if (recentKinds.length > 8) recentKinds = recentKinds.slice(-8);
-      if (ctx) decorate(plan, ctx, year);
+      // Keep risk coins and vehicle/cart movement, without re-enabling the
+      // retired pad/deck feature sections.
+      decorate(plan, { special: null }, year);
       if (path !== 'road') for (const e of plan.extras || []) if (e.type === 'barrier') e.kind = pickKind('barrier', year, rng, [], path);   // 데크 위 장애물도 경로에 맞는 종류로
       history.push(plan); if (history.length > 6) history.shift();
       prevCoin = coinLaneOf(plan);
@@ -526,5 +551,7 @@ export const RISK_COIN_CHANCE = .7;
 export const RISK_ARC = [[8, .9], [4, 1.6], [0, 2.0], [-4, 1.6], [-8, .9]];
 export const DECK_ARC_CLEAR = 9.5;               // 데크 장애물 주변에는 평지 코인 대신 호 코인을 놓는다
 export const RISK_UNDER = [3, 0, -3, -6];                                    // 슬라이딩 장애물 아래 코인 줄
-export const BIKE_MOVE_CHANCE = .6, BIKE_EDGE_X = 4.0, BIKE_MOVE_Z0 = -30, BIKE_MOVE_Z1 = -12;   // 자전거는 도로 가장자리에서 가로질러 온다
+// Vehicle cross-lane motion spans 22.5m instead of 18m: 80% lateral speed
+// while preserving the midpoint and the existing spawn cadence.
+export const BIKE_MOVE_CHANCE = .6, BIKE_EDGE_X = 4.0, BIKE_MOVE_Z0 = -32.25, BIKE_MOVE_Z1 = -9.75;
 export const CART_MOVE_CHANCE = .55, CART_MOVE_Z0 = -44, CART_MOVE_Z1 = -24;

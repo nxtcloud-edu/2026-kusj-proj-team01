@@ -19,7 +19,7 @@ export const JUMP_FOOT_TOLERANCE = .08;            // 발이 윗면과 이만큼
 export const SLIDE_MAX_HEIGHT = .25;               // 슬라이딩으로 인정하는 최대 발 높이
 
 export const MECHANIC_OF_TYPE = { barrier: 'jump', gate: 'slide', books: 'dodge' };
-export const LEGACY_KIND = { barrier: 'barricade', gate: 'careerGate', books: 'bookpile' };
+export const LEGACY_KIND = { barrier: 'barricade', gate: 'banner', books: 'bookpile' };
 
 // ---- 부품 정의 도우미 ----
 const PI = Math.PI;
@@ -128,6 +128,7 @@ const cartWheelParts = () => [cyl(0, 0, 0, .2, .1, 0x20262c, { r: [PI / 2, 0, 0]
 // ---- 모델: 대학 축제 현수막 (슬라이딩) ----
 function bannerParts() {
   const out = [];
+  const postX = 2.7, postHeight = 2.85, clothBottom = 1.38, clothHeight = 1.35;
   for (const x of [-1.1, 1.1]) {
     out.push(box(x, .08, 0, .36, .16, .36, 0x37474f));                    // 받침
     out.push(cyl(x, 1.85, 0, .07, 3.7, 0x2a6f85));                       // 기둥
@@ -276,6 +277,12 @@ export const KIND_DEFS = {
   thesis: { type: 'books', label: '졸업 논문 더미', weights: [0, .5, 1.5, 4], parts: thesisParts(),
     decals: [{ text: '졸업 논문', bg: '#1f3a68', fg: '#f2c14e', w: 1.1, h: .26, p: [0, .76, .5] }] },
 };
+// Final gameplay set: legacy fence/homework/thesis/career gate variants are
+// folded into the six production obstacle kinds above.
+for (const obsolete of ['fence', 'homework', 'careerGate', 'thesis']) delete KIND_DEFS[obsolete];
+Object.assign(KIND_DEFS.bike, { modelBounds: { minX: -.47784, maxX: .47784, y0: 0, y1: 2.31, minZ: -1.23288, maxZ: 1.23288 } });
+Object.assign(KIND_DEFS.scooter, { modelBounds: { minX: -.39204, maxX: .39204, y0: 0, y1: 2.442, minZ: -.9438, maxZ: .9438 } });
+Object.assign(KIND_DEFS.cart, { modelBounds: { minX: -.431, maxX: .431, y0: 0, y1: 1.20, minZ: -.199, maxZ: .199 } });
 export const KIND_NAMES = Object.keys(KIND_DEFS);
 export const KINDS_BY_TYPE = { barrier: [], gate: [], books: [] };
 for (const [kind, def] of Object.entries(KIND_DEFS)) KINDS_BY_TYPE[def.type].push(kind);
@@ -338,6 +345,10 @@ export function expandedParts(def) {
 
 // ---- 모델 경계와 히트박스 계산 ----
 function deriveModel(def) {
+  if (def.modelBounds) {
+    const b = def.modelBounds;
+    return { ...b, halfWidth: Math.max(Math.abs(b.minX), Math.abs(b.maxX)), depth: b.maxZ - b.minZ };
+  }
   const { min, max } = boundsOf(expandedParts(def));
   const over = def.parts.filter(p => p.over);
   const model = {
@@ -364,6 +375,9 @@ function deriveHitbox(def, model) {
 
 export const KIND_MODEL = {}, KIND_HITBOX = {};
 for (const [kind, def] of Object.entries(KIND_DEFS)) { KIND_MODEL[kind] = deriveModel(def); KIND_HITBOX[kind] = deriveHitbox(def, KIND_MODEL[kind]); }
+// The seasonal banner spans two adjacent lanes; keep its slide rule but widen only this kind.
+KIND_HITBOX.banner.laneSpan = 1.6;
+KIND_HITBOX.banner.occupiedLanes = true;
 
 // ---- 점프대와 고가 데크 (장애물이 아닌 특수 구조물) ----
 // 데크: 플레이어가 먼저 닿는 쪽(+z)부터 오르막 → 평평한 데크 → 내리막. 길이는 줄 간격(약 36m)의 2배보다 짧아야
@@ -456,6 +470,10 @@ export const SPECIAL_DEFS = {
   alley: { type: 'env', label: '캠퍼스 뒷골목', parts: alleyParts() },
   hall: { type: 'env', label: '강의동 복도', parts: hallParts() },
 };
+// Jump pads and raised decks are retired from gameplay; keep only campus
+// environment helpers in the special registry.
+delete SPECIAL_DEFS.pad;
+delete SPECIAL_DEFS.deck;
 // 열린 노트북: 은색 본체 + 어두운 키보드 + 뒤로 젖혀진 화면. 화면은 발광 부품이라 멀리서도 밝게 보이고, 코드 줄과 막대 그래프 무늬가 있다.
 function laptopParts() {
   const a = -.22, ca = Math.cos(a), sa = Math.sin(a), hinge = [0, .82, -.22], lidH = .6;

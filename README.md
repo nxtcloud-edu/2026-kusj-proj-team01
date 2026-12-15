@@ -39,6 +39,22 @@ Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실�
 [http://127.0.0.1:4180](http://127.0.0.1:4180)에 접속합니다.
 게임 실행에 필요한 Three.js는 저장소에 포함되어 있습니다.
 
+전 학년 기본 수집품은 `?collectible=star`(기본, 별 포인트)와
+`?collectible=legacy`(기존 코인 및 선택 연동 외형)로 비교할 수 있습니다. 캠퍼스 프리뷰와 함께 쓸 때는 `&`로 연결합니다.
+
+일반 플레이에서는 선택지에 연결된 분류의 모델을 수집품마다 하나씩 뽑습니다.
+이미 배치된 미획득 수집품과 새로 나오는 수집품에 모두 적용됩니다.
+다음 선택으로 분류가 바뀌거나 14초가 지나면 외형이 갱신되고, 매핑이 없으면 별로 돌아갑니다.
+유지 시간은 `dist/items.js`의 `ITEM_DURATION`, 분류별 상대 가중치는
+`dist/collectible-models.js`의 `ITEM_WEIGHTS`에서 조정합니다. 수집품마다 80점과
+`dist/core.js`의 `ITEM_REWARDS`에 정의한 개별 효과가 적용됩니다. 공중 보너스는 60점입니다.
+GLB 로딩 실패 시 기존 분류 외형이나 기본 코인을 표시하고 원래 모델 ID로 보상을 지급합니다.
+
+`?itemTest=all`로 들어가 캐릭터를 확인하면 16종 외형을 3차선에서 순서대로 반복 확인할 수 있습니다.
+`academic`, `rest`, `social`, `economy`, `career`, `research` 또는 `basic`으로 범위를 줄이고,
+`&itemTestYear=2`처럼 학년과 계절을 고를 수 있습니다. `P` 또는 `Esc`로 멈추거나 재개합니다.
+테스트에서는 장애물, 교수 추격, 선택 이벤트, 보상 및 기록 저장 없이 외형을 확인합니다.
+
 `dist/index.html`이 게임 진입점이고 `dist/game.js`가 러닝, 화면, 게임 진행을 연결합니다.
 `dist/`의 게임 파일은 수정 대상이므로 Git에 함께 올립니다.
 
@@ -60,7 +76,7 @@ Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실�
 
 팀원이 Git에서 받는 자료는 `dist/`의 실행판·비교 프리뷰, 테스트와 서버 스크립트, 프로젝트 문서, 그리고 `PROGRESS.md`에서 링크한 검증 캡처와 수치 기록이다.
 
-별도 제작 자료는 작업 PC의 `building-assets/`에 보존한다. 루트의 Blender·GLB와 `cherry-tree/`는 3D 모델링, `hybrid-perspective-reference/`와 관련 프리뷰 폴더는 2.5D·투영 검증에 사용한다. `campus-shared/`, `summer-campus/`, `autumn-campus/`, `simple-background-guide/`에는 계절 배경 제작용 공통 본관, 레이어, 배치 데이터와 합성 스크립트가 있다. 이 자료와 전체 검증 캡처는 로컬 보존본에서 확인한다. 가을 조경 밀도와 겨울 배너를 개선할 때도 이 자료를 사용한다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
+최종 아이템 제작 원본과 재생성 자료는 작업 PC의 `building-assets/`에 보존한다. 이전 캠퍼스·투영 검증 자료는 `C:campus_runner_archiveuilding-assets/`에 같은 상대 경로로 백업했다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
 
 ### 비교 프리뷰
 
@@ -80,7 +96,7 @@ Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실�
 
 팀원이 Git에서 받는 자료는 `dist/`의 실행판·비교 프리뷰, 테스트와 서버 스크립트, 프로젝트 문서, 그리고 `PROGRESS.md`에서 링크한 검증 캡처와 수치 기록이다.
 
-별도 제작 자료는 작업 PC의 `building-assets/`에 보존한다. 루트의 Blender·GLB와 `cherry-tree/`는 3D 모델링, `hybrid-perspective-reference/`와 관련 프리뷰 폴더는 2.5D·투영 검증에 사용한다. `campus-shared/`, `summer-campus/`, `autumn-campus/`, `simple-background-guide/`에는 계절 배경 제작용 공통 본관, 레이어, 배치 데이터와 합성 스크립트가 있다. 이 자료와 전체 검증 캡처는 로컬 보존본에서 확인한다. 가을 조경 밀도와 겨울 배너를 개선할 때도 이 자료를 사용한다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
+최종 아이템 제작 원본과 재생성 자료는 작업 PC의 `building-assets/`에 보존한다. 이전 캠퍼스·투영 검증 자료는 `C:campus_runner_archiveuilding-assets/`에 같은 상대 경로로 백업했다. 배포용 캐릭터·UI 에셋은 `dist/assets/`에 있다.
 
 ## 담당 범위
 
@@ -100,6 +116,16 @@ Node.js 18 이상이 필요합니다. Windows에서는 `START_GAME.cmd`를 실�
 `dist/game.js` 변경 범위를 이윤성과 맞춥니다.
 
 ## 브랜치와 통합 확인
+
+## Step 14 인계 메모
+
+- 별 포인트를 포함한 실행 수집품은 16종이며, `dist/core.js`의 `ITEM_REWARDS`와 `dist/collectible-models.js`에서 효과·모델 ID를 관리한다.
+- 분류별 등장 가중치는 `dist/collectible-models.js`의 `ITEM_WEIGHTS`에서 조정한다. 선택지와 분류 연결은 `dist/collectible-models.js`의 매핑을 사용한다.
+- 공통 점수는 아이템마다 80점이며 기존 코인·일괄 피로도·거리 보상은 적용하지 않는다. 유지 시간은 `dist/items.js`의 `ITEM_DURATION`(14초)이다.
+- 추격·진급·엔딩 규칙은 `dist/core.js`, 선택지 결과는 `dist/scenarios.js`, 러닝·충돌·슬라이딩은 `dist/runner.js`와 `dist/characters.js`에서 수정한다.
+- 로컬 실행: `node scripts/serve.mjs` 후 `http://localhost:8080/dist/` 접속. 핵심 테스트: `node tests/*.test.mjs` (PowerShell에서는 파일별 실행).
+- 추후 조정 대상은 아이템 가중치, 아이템별 능력치, 선택지 결과 수치, 추격 난이도이며 이번 통합에서는 변경하지 않았다.
+- 최종 제작 원본은 `building-assets/`에 두고, 이전 검증·대용량 자료는 프로젝트 외부 `C:\campus_runner_archive\building-assets`에 보관한다.
 
 AI 도구는 저장소 루트에서 시작합니다. Kiro와 Codex는 [공동 개발 규칙](AGENTS.md)을 읽고,
 Claude Code는 [CLAUDE.md](CLAUDE.md)를 통해 같은 규칙을 불러옵니다.

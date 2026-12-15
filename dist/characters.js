@@ -1,8 +1,12 @@
 ﻿import * as THREE from './vendor/three.module.js';
 
+import {SLIDE_DURATION} from './runner-rules.js';
+
 const assets = {
-  student: {file: 'student-1024.glb', clips: {run: 'Running', settle: 'Walking', jump: 'Jump_Over_Obstacle_2', hit: 'Hit_in_Back_While_Running'}},
-  professor: {file: 'professor-1024.glb', clips: {run: 'Running', reach: 'Touch_and_Run', stop: 'Sprint_and_Sudden_Stop'}},
+  student: {file: 'male-spring.glb', scale: 2.65 / 1.75, clips: {run: 'Running', settle: 'Walking', jump: 'Jump_Over_Obstacle_2_inplace', slide: 'slide_right', hit: 'sliding_stumble'}},
+  girl: {file: 'student-1024.glb', scale: 2.65 / 1.62, clips: {run: 'Running', settle: 'Walking', jump: 'Jump_Over_Obstacle_2', hit: 'Hit_in_Back_While_Running'}},
+  professor: {file: 'female-professor.glb', scale: 2.65 / 1.72, clips: {run: 'Running', settle: 'Walking', reach: 'Female_Run_Forward_Pick_Up_Right', stop: 'Sprint_and_Sudden_Stop'}},
+  professorLegacy: {file: 'professor-1024.glb', clips: {run: 'Running', reach: 'Touch_and_Run', stop: 'Sprint_and_Sudden_Stop'}},
 };
 const heightScale = 2.65 / 1.62;
 const catchLimit = 2.1;
@@ -11,10 +15,10 @@ const clamp = n => THREE.MathUtils.clamp(n, 0, 1);
 const lerp = THREE.MathUtils.lerp;
 const world = bone => bone.getWorldPosition(new THREE.Vector3());
 
-function rig(gltf, clips, parent) {
+function rig(gltf, clips, parent, scale = heightScale) {
   const model = gltf.scene;
   model.rotation.y = Math.PI;
-  model.scale.setScalar(heightScale);
+  model.scale.setScalar(scale);
   model.visible = false;
   const mixer = new THREE.AnimationMixer(model);
   const running = THREE.AnimationClip.findByName(gltf.animations, clips.run);
@@ -44,7 +48,7 @@ function rig(gltf, clips, parent) {
   }
   parent.add(model);
   const bone = name => {
-    const joint = model.getObjectByName('mixamorig' + name);
+    const joint = model.getObjectByName('mixamorig' + name) || model.getObjectByName('mixamorig:' + name);
     if (!joint) throw Error('Missing character joint: ' + name);
     return joint;
   };
@@ -57,6 +61,25 @@ function sample(actor, weights, times) {
     action.setEffectiveWeight(weights[name] ?? 0);
   }
   actor.mixer.update(0);
+}
+
+// Joint interpolation can push a shoe below the support plane between grounded poses.
+function createSlideContact(mesh, player) {
+  const point = new THREE.Vector3();
+  const shoes = [];
+  const position = mesh.geometry.attributes.position;
+  for (let i = 0; i < position.count; i += 3) {
+    if (position.getY(i) < .14) shoes.push(i);
+  }
+  return () => {
+    player.updateMatrixWorld(true);
+    let lift = 0;
+    for (const i of shoes) {
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld);
+      lift = Math.max(lift, player.position.y - point.y);
+    }
+    return lift;
+  };
 }
 
 function gaitTracks(actor) {
@@ -183,8 +206,10 @@ function createStudentAppearance(model, spine) {
   };
 }
 
-export function createCharacterVisuals(player, professor) {
-  let student, teacher, joints, gait, readyMs, applyStudentAppearance, status = 'loading';
+export function createCharacterVisuals(player, professor, options = {}) {
+  const professorTest = options.professorTest === true;
+  const summerRunningTest = new URLSearchParams(location.search).get('summerRunningTest') === '1';
+  let student, maleStudent, girlStudent, teacher, femaleTeacher, maleTeacher, teacherGender = 'female', joints, gait, readyMs, applyStudentAppearance, status = 'loading';
   let studentId = 'boy';
   const teacherMaterials = new Set();
   function registerTeacher(group, clone) {
@@ -207,6 +232,7 @@ export function createCharacterVisuals(player, professor) {
   player.hips.add(fallbackAccessories);
   const loadingStarted = performance.now();
   let run = 0, chase = 0, hit = 0, jumpWeight = 0, previousJump = 0;
+  let slideClock = 0, slideInterrupted = false, slideContact;
   let sequence, pending = [];
   const offset = new THREE.Quaternion();
   const euler = new THREE.Euler();
@@ -217,8 +243,10 @@ export function createCharacterVisuals(player, professor) {
   function showModels(studentVisible, teacherVisible) {
     player.hips.visible = !studentVisible;
     professor.hips.visible = !teacherVisible;
-    if (student) student.model.visible = studentVisible;
-    if (teacher) teacher.model.visible = teacherVisible;
+    if (maleStudent) maleStudent.model.visible = studentVisible && student === maleStudent;
+    if (girlStudent) girlStudent.model.visible = studentVisible && student === girlStudent;
+    if (femaleTeacher) femaleTeacher.model.visible = teacherVisible && teacher === femaleTeacher;
+    if (maleTeacher) maleTeacher.model.visible = teacherVisible && teacher === maleTeacher;
   }
 
   function fail(error) {
@@ -230,28 +258,96 @@ export function createCharacterVisuals(player, professor) {
   function setStudent(id) {
     studentId = id === 'girl' ? 'girl' : 'boy';
     fallbackAccessories.visible = studentId === 'girl';
-    applyStudentAppearance?.(studentId === 'girl');
+    student = studentId === 'girl' ? girlStudent : maleStudent;
+    if (maleTeacher && femaleTeacher) setTeacherGender(studentId === 'girl' ? 'male' : 'female');
+    applyStudentAppearance?.(true);
+    if (student) {
+      let mesh = student.model.getObjectByName('char1');
+      if (!mesh && summerRunningTest && student === girlStudent) student.model.traverse(part => { if (!mesh && part.isSkinnedMesh) mesh = part; });
+      slideContact = mesh ? createSlideContact(mesh, player.g) : undefined;
+      joints = {
+        ...(joints || {}),
+        spine: student.bone('Spine2'), head: student.bone('Head'),
+        arms: [student.bone('LeftArm'), student.bone('RightArm')],
+        knees: [student.bone('LeftLeg'), student.bone('RightLeg')],
+      };
+    }
   }
 
   import('./vendor/loaders/GLTFLoader.js').then(async ({GLTFLoader}) => {
     const loader = new GLTFLoader();
-    const [studentAsset, professorAsset] = await Promise.all(Object.values(assets).map(({file}) =>
-      loader.loadAsync(new URL('./assets/characters/' + file, import.meta.url).href)));
-    student = rig(studentAsset, assets.student.clips, player.g);
-    teacher = rig(professorAsset, assets.professor.clips, professor.g);
-    registerTeacher(teacher.model, false);
+    const professorFiles = [assets.professor, assets.professorLegacy];
+    const [studentAsset, girlAsset, ...professorAssets] = await Promise.all([assets.student, assets.girl, ...professorFiles].map(({file}, index) =>
+      loader.loadAsync(index === 1 && summerRunningTest ? '/__local_test__/summer-spring-all-animations.glb' : new URL('./assets/characters/' + file, import.meta.url).href)));
+    // The test GLB retained the comparison scene's horizontal placement.
+    if (summerRunningTest) {
+      const testRoot = girlAsset.scene.getObjectByName('C_Summer_Spring_Action');
+      if (testRoot) testRoot.position.x = 0;
+    }
+    maleStudent = rig(studentAsset, assets.student.clips, player.g, assets.student.scale);
+    girlStudent = rig(girlAsset, assets.girl.clips, player.g, assets.girl.scale);
+    student = maleStudent;
+    femaleTeacher = rig(professorAssets[0], assets.professor.clips, professor.g, assets.professor.scale);
+    registerTeacher(femaleTeacher.model, false);
+    maleTeacher = rig(professorAssets[1], assets.professorLegacy.clips, professor.g);
+    registerTeacher(maleTeacher.model, false);
+    teacher = femaleTeacher;
     joints = {
       arm: teacher.bone('RightArm'), fore: teacher.bone('RightForeArm'), hand: teacher.bone('RightHand'),
       spine: student.bone('Spine2'), head: student.bone('Head'),
       arms: [student.bone('LeftArm'), student.bone('RightArm')],
       knees: [student.bone('LeftLeg'), student.bone('RightLeg')],
     };
-    applyStudentAppearance = createStudentAppearance(student.model, joints.spine);
+    if (!summerRunningTest) applyStudentAppearance = createStudentAppearance(girlStudent.model, girlStudent.bone('Spine2'));
     setStudent(studentId);
     gait = gaitTracks(teacher);
     status = 'ready';
     readyMs = performance.now() - loadingStarted;
+    // Optional animation only. Keep the original student's skin and mixer.
+    (summerRunningTest ? Promise.resolve(girlAsset) : loader.loadAsync(new URL('./assets/characters/student-slide.glb', import.meta.url).href))
+      .then(({animations}) => {
+        const clip = THREE.AnimationClip.findByName(animations, 'slide_right');
+        const targets = new Set(girlStudent.actions.run.getClip().tracks.map(t => t.name));
+        if (!clip?.validate() || clip.duration <= 0 || (summerRunningTest
+          ? !clip.tracks.every(t => girlStudent.model.getObjectByName(THREE.PropertyBinding.parseTrackName(t.name).nodeName))
+          : clip.tracks.length !== targets.size || !clip.tracks.every(t => targets.delete(t.name)))) throw Error('Incompatible slide tracks');
+        const action = girlStudent.mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
+        action.paused = true;
+        girlStudent.actions.slide = action.setEffectiveWeight(0).play();
+      })
+      .catch(error => console.warn('Campus Run slide fallback:', error));
   }).catch(fail);
+
+  function setTeacherGender(gender) {
+    if (!femaleTeacher || !maleTeacher) return;
+    teacherGender = gender === 'male' && maleTeacher ? 'male' : 'female';
+    teacher = teacherGender === 'male' ? maleTeacher : femaleTeacher;
+    gait = gaitTracks(teacher);
+    showModels(true, true);
+  }
+
+  function testFrame(mode, clock, dt) {
+    if (!professorTest || status !== 'ready' || !teacher) return;
+    restorePose();
+    showModels(true, true);
+    const studentRun = loop(student, clock * .9);
+    const teacherRun = loop(teacher, clock);
+    const walk = teacher.actions.settle ? teacher.actions.settle.getClip() : null;
+    if (mode === 'capture') {
+      const actionTime = Math.min(duration(teacher, 'reach') - .0001, clock);
+      sample(student, {run: 1}, {run: studentRun});
+      sample(teacher, {reach: 1}, {reach: actionTime});
+    } else if (mode === 'stop') {
+      sample(student, {run: 1}, {run: studentRun});
+      sample(teacher, {stop: 1}, {stop: Math.min(duration(teacher, 'stop') - .0001, clock)});
+    } else if (mode === 'walk' && walk) {
+      sample(student, {run: 1}, {run: studentRun});
+      sample(teacher, {settle: 1}, {settle: clock % walk.duration});
+    } else {
+      sample(student, {run: 1}, {run: studentRun});
+      sample(teacher, {run: 1}, {run: teacherRun});
+    }
+  }
 
   function restorePose() {
     for (const [value, previous] of pending) value.copy(previous);
@@ -270,20 +366,28 @@ export function createCharacterVisuals(player, professor) {
   function reset() {
     restorePose();
     sequence = undefined;
-    run = chase = hit = jumpWeight = previousJump = 0;
+    run = chase = hit = jumpWeight = previousJump = slideClock = 0;
+    slideInterrupted = false;
     showModels(false, false);
   }
 
-  function running(dt, {ratio, closeness, lean, pose, vertical, landed}) {
+  function running(dt, {ratio, closeness, lean, pose, slideTime, vertical, landed}) {
     if (status !== 'ready') return;
     try {
       restorePose();
       const sliding = pose === 'slide';
-      showModels(!sliding, true);
+      const hasSlide = !!student.actions.slide;
+      const elapsed = SLIDE_DURATION - slideTime;
+      if (!sliding || (elapsed <= dt + .00001 && hit < .58)) slideInterrupted = false;
+      // Repeated input extends the timer. Ease back into the low pose without standing up.
+      slideClock = sliding && hasSlide && !slideInterrupted
+        ? Math.max(elapsed, slideClock - dt * 2) : 0;
+      const slide = smooth(slideClock / .12) * smooth((SLIDE_DURATION - slideClock) / .13);
+      showModels(!sliding || hasSlide, true);
       // The runner owns all translations; these rotations are visual only.
       const air = ['rise', 'fall', 'superRise', 'superFall', 'drop'].includes(pose);
-      if (!sliding) {
-        player.g.rotation.set(air ? -.05 : -.08, lean.yaw, lean.roll);
+      if (!sliding || hasSlide) {
+        player.g.rotation.set(air ? -.05 : -.08 * (1 - slide), lean.yaw, lean.roll * (1 - slide));
         player.g.scale.set(1, 1, 1);
       }
       professor.g.rotation.set(-closeness * .12, 0, 0);
@@ -296,10 +400,16 @@ export function createCharacterVisuals(player, professor) {
       else if (air) previousJump = Math.max(previousJump, jumpDuration * .72);
       jumpWeight = THREE.MathUtils.damp(jumpWeight, air ? 1 : 0, landed ? 21 : 17, dt);
       const bump = hit > 0 ? Math.min(smooth((.58 - hit) / .08), smooth(hit / .15)) : 0;
-      sample(student, {run: (1 - jumpWeight) * (1 - bump), jump: jumpWeight * (1 - bump), hit: bump}, {
+      const free = (1 - bump) * (1 - slide);
+      sample(student, {run: (1 - jumpWeight) * free, jump: jumpWeight * free, hit: bump, slide: slide * (1 - bump)}, {
+        slide: hasSlide ? duration(student, 'slide') * slideClock / SLIDE_DURATION : 0,
         run: loop(student, run), jump: previousJump, hit: .12 + (.58 - hit) * 1.4,
       });
       sample(teacher, {run: 1}, {run: loop(teacher, chase)});
+      if (slide > 0 && slide < 1 && !bump) {
+        preserve(student.model.position);
+        student.model.position.y += slideContact();
+      }
     } catch (error) {
       fail(error);
     }
@@ -400,8 +510,9 @@ export function createCharacterVisuals(player, professor) {
   }
 
   return {
-    reset, running, startCatch, catchFrame, setStudent,
-    impact: () => { hit = .58; },
+    reset, running, startCatch, catchFrame, setStudent, setTeacherGender, testFrame,
+    impact: () => { hit = .58; slideInterrupted = true; },
+    slideInterrupted: () => slideInterrupted,
     catchDone: () => sequence?.done === true,
     setPursuit,
     snapshot: () => ({status, readyMs, student: studentId, catchTime: sequence?.time, contactAt: sequence?.contact, contactError: sequence?.error}),

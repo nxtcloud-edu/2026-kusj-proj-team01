@@ -1,11 +1,8 @@
-// 선택 연동 특수 아이템. 마지막으로 고른 선택지에 따라 코인이 술병·전공책·베개·지폐·트로피·노트북(연구)으로 바뀐다.
-// THREE·DOM에 의존하지 않는 순수 모듈이다. 모델은 obstacles.js(item_<id>), 보상 판정은 코인과 완전히 같다.
+// 선택 연동 분류 ID는 기존 6종을 유지한다. 개별 GLB의 modelId는 collectible-models.js에서 정한다.
+// obstacles.js(item_<id>)는 대체 외형을 제공한다. 보상 판정은 코인과 같다.
 //
-// 성장 담당자 연결 방법
-//  1) 수집 알림만 받기:  itemHooks.onCollect = ({ id, state, proposal }) => { ... }   (항상 호출된다)
-//  2) 제안 효과 켜기:    ITEM_EFFECTS.enabled = true 로 바꾸고 itemHooks.applyEffect = (state, proposal, id) => { ... } 를 채운다.
-//     ITEM_EFFECTS.proposals는 "제안값"일 뿐이며 새 능력치를 만들지 않는다. 적용 방식(core.js apply 등)은 성장 담당자가 정한다.
-//  기본값은 효과 꺼짐이라 코인 보상(collect)만 그대로 적용된다.
+// 실제 보상은 core.collect에서 modelId별로 한 번만 적용한다.
+// 선택 연동 수집 알림: itemHooks.onCollect = ({ id, modelId, state }) => { ... }
 
 // 선택지의 type과 제목으로 아이템을 정한다. 대응이 없으면 null(기존 코인 그대로).
 export const ITEM_LABEL = { bottle: '술병', book: '전공책', pillow: '베개', cash: '지폐', trophy: '트로피', flask: '노트북' };   // flask는 내부 id(연구 선택 매핑)이고 표시 이름과 모양은 노트북이다
@@ -56,7 +53,7 @@ export function createChoiceObserver(getScenario) {
   };
 }
 
-// 효과는 기본으로 꺼져 있다. proposals는 팀 합의 전 제안값이다(새 능력치를 만들지 않고 기존 값만 가리킨다).
+// modelId 없이 호출하는 구버전용 제안값이다. 일반 플레이 보상은 core.js의 ITEM_REWARDS를 사용한다.
 export const ITEM_EFFECTS = {
   enabled: false,
   proposals: {
@@ -65,10 +62,15 @@ export const ITEM_EFFECTS = {
 };
 export const itemHooks = { onCollect: null, applyEffect: null };
 
-// 아이템을 먹었을 때 game.js가 호출한다. 효과가 적용되면 true.
-export function onItemCollected(id, state, { effects = ITEM_EFFECTS, hooks = itemHooks } = {}) {
+// 선택 연동 아이템을 먹었을 때 runner.js가 호출한다. 효과가 적용되면 true.
+export function onItemCollected(id, state, { effects = ITEM_EFFECTS, hooks = itemHooks, modelId } = {}) {
+  // 개별 모델 경로에서는 기존 분류별 제안 효과를 중복 적용하지 않는다.
+  if (modelId) {
+    hooks.onCollect?.({id, modelId, state, proposal: null});
+    return false;
+  }
   const proposal = effects.proposals[id] || null;
-  if (typeof hooks.onCollect === 'function') hooks.onCollect({ id, state, proposal });
+  if (typeof hooks.onCollect === 'function') hooks.onCollect({ id, modelId: id, state, proposal });
   if (effects.enabled && proposal && typeof hooks.applyEffect === 'function') { hooks.applyEffect(state, proposal, id); return true; }
   return false;
 }
