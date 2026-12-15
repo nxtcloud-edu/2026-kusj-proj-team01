@@ -303,7 +303,7 @@ const EVENT_PRIORITY={
  graduationShortage:75,leaveConcern:70,registration:60,
  // 회복 기회는 크게 불리한 플레이어에게만 나오므로 다른 추가 이벤트보다 먼저 자리를 잡는다.
  campusWork:90,fallingBehind:90,extraAssignment:90,careerAdvice:90,
- firstSalary:76,distantCareer:76,
+ firstSalary:76,distantCareer:97,
  // 4학년 진로에 따라 둘 중 하나만 50%로 뽑히므로, 뽑히면 졸업사진(95) 바로 다음으로 자리를 잡는다.
  friendsCareerBalance:94,friendInterviewFailure:94,
  parentalExpectations:50,graduateTrial:50,lastFriendsTrip:50
@@ -476,8 +476,14 @@ export function scenarioSchedule(s){
  const incoming=s.nextCandidates??[];
  s.nextCandidates=[];
  const pool=[...candidates,...incoming];
+ // 여행 후보(50%) 중 전체 추첨값 0~15% 구간만 우선 배정한다.
+ for(const slot of pool){
+  if(slot.eventId==='lastFriendsTrip'&&s.newEventRolls?.lastFriendsTrip<.15)slot.priority=97;
+ }
  const slots=[];
+ const recovery=new Set(['campusWork','fallingBehind','extraAssignment','careerAdvice']);
  for(const slot of pool.sort((a,b)=>b.priority-a.priority||a.time-b.time)){
+  if(recovery.has(slot.eventId)&&slots.some(x=>recovery.has(x.eventId)))continue;
   if(!slots.some(x=>x.event.title===slot.event.title))slots.push(slot);
   if(slots.length===MAX_GRADE_EVENTS)break;
  }

@@ -7,6 +7,7 @@ import {createFrontScreens} from './front-screens.js';
 import {createGuidebook} from './guidebook.js';
 import {createResultsScreens} from './results-ui.js';
 import {readResults, saveResult, snapshotStats, yearReport} from './result-records.js';
+import {online, registerOnline} from './ranking-api.js';
 import {readItemTest} from './item-test.js';
 import {readProfessorTest} from './professor-test.js';
 
@@ -248,8 +249,9 @@ function finish(caught = false) {
     caught, graduated, result, years: [...completedYears, report]};
   ui.clearModal();
   ui.updateHUD(state);
-  results.showYear(report, () => results.showRegistration(run, nickname => {
-    if (!saveResult(records, run, nickname)) return false;
+  results.showYear(report, () => results.showRegistration(run, async nickname => {
+    if (online) await registerOnline(run, nickname);
+    if (!saveResult(records, run, nickname) && !online) return false;
     results.showEnding(result, student, () => results.showFinal(run, records));
     return true;
   }));

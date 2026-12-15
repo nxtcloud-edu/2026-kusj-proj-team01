@@ -1,6 +1,7 @@
 import {endingCategory, endingIds, tierForEnding} from './tiers.js';
 import {cleanName, leaderboard, seasons, statFields} from './result-records.js';
 import {hudStats} from './ui.js';
+import {online, getRanking} from './ranking-api.js';
 
 const number = new Intl.NumberFormat('ko-KR');
 const decimal = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 2});
@@ -121,7 +122,7 @@ export function createResultsScreens(root, {home, retry}) {
         <form novalidate>
           <label for="scoreName">닉네임 <small>1~12자</small></label>
           <input id="scoreName" required maxlength="12" autocomplete="off" placeholder="닉네임을 입력하세요" aria-describedby="entryHint entryError">
-          <small id="entryHint">이 브라우저의 명예의 전당에 저장돼요.</small>
+          <small id="entryHint">${online ? '전체 랭킹에 공개돼요. 이미 등록된 이름은 사용할 수 없어요.' : '이 브라우저의 명예의 전당에 저장돼요.'}</small>
           <span id="entryError" role="alert"></span>
           <button type="submit" class="result-button result-primary">등록하고 엔딩 보기 ›</button>
         </form>
@@ -130,12 +131,26 @@ export function createResultsScreens(root, {home, retry}) {
     const input = form.querySelector('input');
     const error = form.querySelector('#entryError');
     input.focus();
-    form.addEventListener('submit', event => {
+    const submit = form.querySelector('button');
+    const label = submit.textContent;
+    form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!root.contains(form)) return;
+      if (!root.contains(form) || submit.disabled) return;
       const name = cleanName(input.value);
-      if (name && register(name)) return;
-      error.textContent = name ? '저장할 수 없어요. 브라우저 저장 공간과 권한을 확인하고 다시 시도해 주세요.' : '공백을 제외한 닉네임을 입력해 주세요.';
+      error.textContent = '';
+      submit.disabled = input.disabled = true;
+      submit.textContent = '등록 중…';
+      try {
+        if (name && await register(name)) return;
+        error.textContent = name ? '브라우저 저장 공간과 권한을 확인해 주세요.' : '공백을 제외한 닉네임을 입력해 주세요.';
+      } catch (e) {
+        error.textContent = e.message === 'NICKNAME_TAKEN'
+          ? '이미 사용 중인 닉네임이에요. 다른 이름을 입력해 주세요.'
+          : '등록을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+      } finally {
+        submit.disabled = input.disabled = false;
+        submit.textContent = label;
+      }
       input.focus();
     });
   }
@@ -235,8 +250,29 @@ export function createResultsScreens(root, {home, retry}) {
       }, back);
   }
 
-  function showRanking(records, back = home) {
-    const {top: rows, latest, rank} = leaderboard(records);
+  async function showRanking(records, back = home) {
+    let board;
+    if (online) {
+      render('ranking', 'hall', campus(1), `
+        <article class="hall-paper">${hallCrest}
+        ${paperHeader('CAMPUS RUN · HALL OF FAME', '명예의 전당', '전체 랭킹')}
+        <p class="hall-empty" role="status">랭킹을 불러오는 중…</p>
+        <footer class="result-actions">${button('archiveBack', '돌아가기', true)}</footer></article>`,
+        {archiveBack: back}, back);
+      const status = root.querySelector('[role="status"]');
+      try { board = await getRanking(); }
+      catch {
+        if (root.hidden || !root.contains(status)) return;
+        status.textContent = '랭킹을 불러오지 못했어요.';
+        const footer = root.querySelector('footer');
+        footer.insertAdjacentHTML('afterbegin', button('retryRanking', '다시 시도') + button('rankCollection', '엔딩 컬렉션'));
+        footer.querySelector('#retryRanking').onclick = () => showRanking(records, back);
+        footer.querySelector('#rankCollection').onclick = () => showCollection(records, () => showRanking(records, back));
+        return;
+      }
+      if (root.hidden || !root.contains(status)) return;
+    } else board = leaderboard(records);
+    const {top: rows, latest, rank} = board;
     const name = row => {
       const label = document.createElement('span');
       label.textContent = cleanName(row.nickname) || '익명';
@@ -246,8 +282,8 @@ export function createResultsScreens(root, {home, retry}) {
     render('ranking', 'hall', campus(1), `
       <article class="hall-paper">
         ${hallCrest}
-        ${paperHeader('CAMPUS RUN · HALL OF FAME', '명예의 전당', '이 브라우저에 저장된 로컬 기록')}
-        ${rows.length ? `<p class="hall-meta">최고 기록 ${number.format(records.best)}점 · 완료 ${number.format(records.runs)}회</p>
+        ${paperHeader('CAMPUS RUN · HALL OF FAME', '명예의 전당', online ? '전체 랭킹 · TOP 5' : '이 브라우저에 저장된 로컬 기록')}
+        ${rows.length ? `<p class="hall-meta">${online ? '전체 최고 기록 ' + number.format(rows[0].score) + '점' : '최고 기록 ' + number.format(records.best) + '점 · 완료 ' + number.format(records.runs) + '회'}</p>
         <ol class="hall-podium">${rows.slice(0, 3).map((row, index) => `<li data-place="${index+1}">
           <span class="hall-place">${index === 0 ? '♛ ' : ''}${index+1}위</span>
           <div class="hall-avatar" aria-hidden="true">${row.student ? `<img src="${studentArt(row.student)}" alt="">` : 'U'}</div>
