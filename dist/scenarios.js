@@ -26,7 +26,7 @@ function year1Events(s,base){
  if(s.flags&&s.flags.partyAll)plan[2]='senior';
  return plan.map(id=>all[id]);
 }
-// 2학년 중간 자리: 수강신청 전날 이벤트가 판마다 무작위로 추가된다(나오면 2학년 선택이 1번 늘어난다).
+// 2학년 중간 자리: 수강신청 전날 이벤트를 확률에 따라 후보로 등록한다.
 // newGame이 한 번 뽑아 둔 registrationRoll로 정하므로 2학년 도중에 결과가 바뀌지 않는다.
 // 1학년 새내기의 첫 갈림길에서 '동기들과 어울린다'를 고른 사람(freshParty)은 더 높은 확률로 나온다.
 export const REGISTRATION_RATE={freshParty:.7,other:.3};
@@ -234,12 +234,12 @@ const EVENT_PRIORITY={
  graduationShortage:75,leaveConcern:70,registration:60
 };
 export const MAX_GRADE_EVENTS=5;
-function allScenarioSlots(s){
+export function candidateSlots(s){
  const times=regularEventTimes(s);
  const skip=s.year===s.skipClassYear;
  const regular=times.map((time,index)=>{
   const optional=skip&&index===SKIP_CLASS_INDEX?'skipClass':hasRegistration(s)&&index===(skip?2:1)?'registration':null;
-  return {time,key:optional??`base:${index}`,eventId:optional,priority:optional?EVENT_PRIORITY[optional]??40:100,required:!optional};
+  return {time,key:optional??`base:${index}`,eventId:optional,priority:optional?(optional==='skipClass'?101:EVENT_PRIORITY[optional]??40):100,required:!optional};
  });
  if(hasInternRetry(s)){
   const i=internRetryIndex(s);
@@ -251,35 +251,15 @@ function allScenarioSlots(s){
   key:`tail:${id}`,eventId:id,priority:EVENT_PRIORITY[id]??40
  }));
  const original=[
-  ...(hasDormRejection(s)?[{time:0,key:'dormRejection',eventId:'dormRejection',priority:100}]:[]),
+  ...(hasDormRejection(s)?[{time:0,key:'dormRejection',eventId:'dormRejection',priority:110}]:[]),
   ...(hasEarlyRomance(s)?[{time:2.5,key:'earlyRomance',eventId:'clubRomance',priority:EVENT_PRIORITY.clubRomance}]:[]),
   ...regular,...tailSlots
  ].map((slot,originalIndex)=>({...slot,originalIndex}));
  const middle=(s.midEvents??[]).map(slot=>({...slot,key:`mid:${slot.id}`,eventId:slot.id,priority:EVENT_PRIORITY[slot.id]??40}));
  return [...original,...middle].map(slot=>({...slot,common:COMMON_EVENTS.has(slot.eventId)})).sort((a,b)=>a.time-b.time);
 }
-export function scenarioSchedule(s){
- const slots=allScenarioSlots(s);
- if(!Array.isArray(s.yearEventKeys))return slots;
- // 이미 보여 준 이벤트는 유지하고, 공통 랜덤 이벤트는 학년별 상한에서 제외한다.
- const locked=s.yearEventKeys.map(key=>slots.find(slot=>slot.key===key)).filter(Boolean);
- const lockedKeys=new Set(s.yearEventKeys);
- const remaining=slots.filter(slot=>!lockedKeys.has(slot.key));
- const budget=Math.max(0,MAX_GRADE_EVENTS-locked.filter(slot=>!slot.common).length);
- const grade=remaining.filter(slot=>!slot.common).sort((a,b)=>b.priority-a.priority||a.time-b.time).slice(0,budget);
- const pending=[...grade,...remaining.filter(slot=>slot.common)].sort((a,b)=>a.time-b.time);
- const lastTime=locked.at(-1)?.time??0;
- return [...locked,...pending.map(slot=>({...slot,time:Math.max(slot.time,lastTime)}))];
-}
-export function recordScenarioShown(s){
- if(!Array.isArray(s.yearEventKeys)||s.yearEventKeys.length!==s.eventIndex)return;
- const slot=scenarioSchedule(s)[s.eventIndex];
- if(!slot)return;
- s.yearEventKeys.push(slot.key);
- if(slot.eventId==='clubRomance'&&s.year===2)s.flags.romanceYear2Shown=true;
-}
 function completedOriginalEvents(s){
- return scenarioSchedule(s).slice(0,s.eventIndex).filter(slot=>slot.originalIndex!==undefined).length;
+ return candidateSlots(s).slice(0,s.eventIndex).filter(slot=>slot.originalIndex!==undefined).length;
 }
 function queueNewEvent(s,id,chance,at){
  const decisions=s.newEventDecisions??(s.newEventDecisions={});
@@ -288,7 +268,7 @@ function queueNewEvent(s,id,chance,at){
  const selected=chance===1||(rolls[id]??(rolls[id]=Math.random()))<chance;
  decisions[id]=selected;
  if(!selected)return;
- const completed=scenarioSchedule(s).slice(0,s.eventIndex);
+ const completed=candidateSlots(s).slice(0,s.eventIndex);
  if(at!==undefined&&at>s.yearTime&&at>(completed.at(-1)?.time??-1)){
   (s.midEvents??(s.midEvents=[])).push({id,time:at});
  }else{
@@ -305,7 +285,8 @@ export function scheduleNewEvents(s){
   if(completedOriginalEvents(s)>=1&&!s.flags.partyAll)queueNewEvent(s,'examNotes',.5,between(0,2/3));
  }
  if(s.year===2)queueNewEvent(s,'contest',.5,between(0,.5));
- if((s.year===2||s.year===3)&&s.flags.dating)queueNewEvent(s,'datingReality',LINKED_EVENT_RATE);
+ if(s.year>=2&&s.flags.dating)queueNewEvent(s,'datingReality',LINKED_EVENT_RATE);
+ if(s.year===4&&s.flags.intern)queueNewEvent(s,'internFirstDay',LINKED_EVENT_RATE);
  if(s.year===3){
   if(s.flags.sideProject)queueNewEvent(s,'portfolioProject',LINKED_EVENT_RATE);
   if(s.flags.certificatePassed)queueNewEvent(s,'certificateValue',LINKED_EVENT_RATE);
@@ -319,8 +300,7 @@ export function scheduleNewEvents(s){
   if(!s.flags.intern)queueNewEvent(s,'recommendationLetter',LINKED_EVENT_RATE,between(0,.3));
   if(s.flags.converted)queueNewEvent(s,'graduationPhoto',.8,between(0,.7));
   if(s.flags.seniorInternApplied)queueNewEvent(s,'finalPersuasion',LINKED_EVENT_RATE,between(1,.8));
-  const firstDone=completedOriginalEvents(s)>(hasDormRejection(s)?1:0);
-  if(firstDone&&s.gpa+1e-10<3)queueNewEvent(s,'graduationShortage',1,between(0,.5));
+  if(s.gpa+1e-10<3)queueNewEvent(s,'graduationShortage',1,between(0,.5));
   queueNewEvent(s,'interviewConflict',.5,between(1,.5));
  }
  if(s.money<15)queueNewEvent(s,'livingSupport',.7);
@@ -335,13 +315,13 @@ export function scheduleNewEvents(s){
 // 예약 목록을 유지하여 결과로 능력치가 달라져도 이벤트 순서가 바뀌지 않는다.
 export function scheduleExtraEvents(s){
  const extras=s.extraEvents??(s.extraEvents=[]);
- if(s.year===1&&completedOriginalEvents(s)>=baseEventCount(s)&&!s.flags.freshmanClubChecked){
+ if(s.year===1&&(s.yearPlan?.year===s.year?s.eventIndex>=MAX_GRADE_EVENTS:completedOriginalEvents(s)>=baseEventCount(s))&&!s.flags.freshmanClubChecked){
   s.flags.freshmanClubChecked=true;
   if(s.gpa+1e-10<CLUB_GPA_THRESHOLD)extras.push('freshmanClub');
  }
- // 2학년 동아리 활동: 1학년 동아리 홍보지를 본 사람은 LINKED_EVENT_RATE(80%), 못 본 사람도 SOPHOMORE_CLUB_RATE(50%) 확률로 나온다.
+ // 2학년 동아리 활동: 동아리 홍보지를 본 사람은 LINKED_EVENT_RATE(80%), 못 본 사람도 SOPHOMORE_CLUB_RATE(50%) 확률로 나온다.
  // 못 본 사람의 판정은 별도 값(newEventRolls.sophomoreClubOpen)으로 한 번만 뽑는다.
- if(s.year===2&&!extras.includes('sophomoreClub')){
+ if((s.year===2||s.year===3&&s.flags.freshmanClubSeen)&&!extras.includes('sophomoreClub')){
   const rolls=s.newEventRolls??(s.newEventRolls={});
   const open=(rolls.sophomoreClubOpen??=Math.random())<SOPHOMORE_CLUB_RATE;
   queueNewEvent(s,'sophomoreClub',s.flags.freshmanClubSeen?LINKED_EVENT_RATE:open?1:0);
@@ -354,7 +334,7 @@ export function scheduleExtraEvents(s){
    s.flags.romanceYear2Queued=true;
   }
  }
- if(s.year===3&&s.flags.sophomoreClubJoined&&!(Array.isArray(s.yearEventKeys)?s.flags.romanceYear2Shown:s.flags.romanceYear2Queued)&&!s.flags.romanceYear3Checked){
+ if(s.year===3&&s.flags.sophomoreClubJoined&&!s.flags.romanceYear2Queued&&!s.flags.romanceYear3Checked){
   s.flags.romanceYear3Checked=true;
   s.romanceYear3Roll??=Math.random();
   if(s.romanceYear3Roll<ROMANCE_RATES.year3)s.flags.romanceYear3Queued=true;
@@ -369,11 +349,63 @@ export function scheduleExtraEvents(s){
   s.flags.partTimeOfferQueued=true;
  }
 }
-export function getScenario(s){
- const slot=scenarioSchedule(s)[s.eventIndex];
+// 후보 시각은 순서 결정에만 사용한다. 실제 게임에서는 공통 이벤트까지 다섯 자리에 배치한다.
+export const YEAR_TIMES=Object.freeze([4,8.5,13,17.5,22]);
+export function candidateScenario(s,slot=candidateSlots(s)[s.eventIndex]){
  if(!slot)return undefined;
  if(slot.id)return EXTRA_SCENARIOS[slot.id](s);
  return getExistingScenario({...s,eventIndex:slot.originalIndex});
+}
+
+function collectCandidates(s){
+ scheduleExtraEvents(s);
+ scheduleNewEvents(s);
+ return candidateSlots(s).map(slot=>({...slot,event:candidateScenario(s,slot)}));
+}
+
+// 조건부 후보가 부족한 학년에는 별도 조건이 없는 일상 선택으로 빈 자리만 채운다.
+const campusDays=[
+ ['공강 두 시간','다음 수업까지 시간이 남았습니다. 어떻게 보낼까요?'],
+ ['도서관 마감 전','도서관이 곧 문을 닫습니다. 조금 더 공부할까요?'],
+ ['주말 계획','모처럼 일정이 없는 주말입니다. 무엇을 할까요?'],
+ ['기말고사 준비','시험 범위가 넓습니다. 오늘은 어떻게 준비할까요?'],
+ ['빈 강의실','수업이 일찍 끝났습니다. 남은 시간을 활용해 볼까요?'],
+ ['졸업 전 마지막 공부','졸업을 앞두고 한 번 더 실력을 다질 기회입니다.']
+];
+export function scenarioSchedule(s){
+ if(s.yearPlan?.year===s.year)return s.yearPlan.slots;
+ const candidates=collectCandidates(s);
+ const incoming=s.nextCandidates??[];
+ s.nextCandidates=[];
+ const pool=[...candidates,...incoming];
+ const slots=[];
+ for(const slot of pool.sort((a,b)=>b.priority-a.priority||a.time-b.time)){
+  if(!slots.some(x=>x.event.title===slot.event.title))slots.push(slot);
+  if(slots.length===MAX_GRADE_EVENTS)break;
+ }
+ while(slots.length<MAX_GRADE_EVENTS){
+  const n=s.campusDayIndex??0;
+  s.campusDayIndex=n+1;
+  const [title,text]=campusDays[n % campusDays.length];
+  const event={title,text,choices:[study('남아서 공부한다','학점과 스펙 상승 기회 · 피로 증가',.18,5),rest()]};
+  slots.push({key:'campus:'+n,time:8+(MAX_GRADE_EVENTS-slots.length)*4,event});
+ }
+ slots.sort((a,b)=>a.time-b.time);
+ slots.forEach((slot,i)=>{slot.time=i===0&&slot.eventId==='dormRejection'?0:YEAR_TIMES[i];});
+ s.yearPlan={year:s.year,slots,initialTitles:candidates.map(x=>x.event.title),checked:0};
+ return slots;
+}
+export function getScenario(s){return scenarioSchedule(s)[s.eventIndex]?.event;}
+
+// 선택 결과로 추가되거나 바뀐 시나리오는 다음 학년에만 추첨 대상이 된다.
+export function updateCandidates(s){
+ const plan=s.yearPlan;
+ if(!plan||s.year===4||plan.checked===s.eventIndex)return;
+ plan.checked=s.eventIndex;
+ for(const slot of collectCandidates(s)){
+  if(plan.initialTitles.includes(slot.event.title)||s.nextCandidates.some(x=>x.event.title===slot.event.title))continue;
+  s.nextCandidates.push({...slot,key:'next:'+slot.key,priority:Math.max(88,slot.priority),time:10+s.nextCandidates.length});
+ }
 }
 function getExistingScenario(s){
  const y=s.year;

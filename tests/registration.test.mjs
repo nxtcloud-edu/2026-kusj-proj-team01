@@ -3,24 +3,26 @@ import {collect, newGame, finalScore} from '../dist/core.js';
 import {readResults, saveResult, leaderboard} from '../dist/result-records.js';
 import {ITEM_EFFECTS} from '../dist/items.js';
 
+// 아이템 종류별 10개 누적 효과
 const rewards = {
-  'star-point': {gap: .05}, textbook: {gpa: .03, fatigue: .5}, exam_notes: {gpa: .06, fatigue: 1},
-  certificate: {spec: 2, fatigue: 1}, pillow: {fatigue: -2, charge: .5, gap: -.15},
-  headphones: {fatigue: -1, charge: 2, gap: -.05}, energy_drink: {charge: 5, fatigue: -.5},
-  alcohol_bottle: {interest: -2, fatigue: .5}, friend_message: {fatigue: -1, gap: .15},
-  cash_bundle: {money: 1}, scholarship: {money: 5, interest: 3}, resume: {spec: 1},
-  trophy: {spec: 2.5, interest: 2}, briefcase: {spec: 1.5, money: .5},
-  research_paper: {gpa: .05, spec: 1.5}, laptop: {gpa: .02, spec: .5},
+  'star-point': {gap: .5, fatigue: -2}, textbook: {gpa: .03, fatigue: -2}, exam_notes: {gpa: .06, fatigue: -2},
+  certificate: {spec: 2, fatigue: -2}, pillow: {fatigue: -5},
+  headphones: {fatigue: -7}, energy_drink: {fatigue: -10},
+  alcohol_bottle: {interest: -2, fatigue: 3}, friend_message: {fatigue: 3, gap: .15},
+  cash_bundle: {money: 1, fatigue: -2}, scholarship: {money: 5, interest: 3, fatigue: -2}, resume: {spec: 1, fatigue: -2},
+  trophy: {spec: 2.5, interest: 2, fatigue: -2}, briefcase: {spec: 1.5, money: .5, fatigue: -2},
+  research_paper: {gpa: .05, spec: 1.5, fatigue: -2}, laptop: {gpa: .02, spec: .5, fatigue: -2},
 };
 for (const [id, delta] of Object.entries(rewards)) {
   const state = {...newGame(), fatigue: 12, gap: 10};
-  const before = {...state}; collect(state, id);
-  assert.equal(state.score, 80); assert.equal(state.coins, 0);
+  const before = {...state};
+  for(let i=0;i<10;i++) collect(state, id);
+  assert.equal(state.score, 800); assert.equal(state.coins, 0);
   for (const [key, amount] of Object.entries(delta)) assert.ok(Math.abs(state[key] - (before[key] + amount)) < 1e-9, id + ' ' + key);
 }
 const capped = {...newGame(), fatigue: 0, gap: 24};
 collect(capped, 'pillow');
-assert.equal(capped.fatigue, 0); assert.equal(capped.gap, 23.85);
+assert.equal(capped.fatigue, 0); assert.equal(capped.gap, 24);
 for (const effect of Object.values(ITEM_EFFECTS.proposals)) assert.ok(!(effect.fatigue < 0));
 assert.equal(finalScore(1200.7, 'big'), 11200);
 assert.equal(finalScore(1200.7, 'job'), 7200);

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import {eventTimes,newGame as actualGame,tick,speed,hit,collect,dodge,useBoost,apply,ending,rates,HIT_GAP} from '../dist/core.js';
-import {getScenario,resolve,baseEventCount,scheduleExtraEvents,hasEarlyRomance,hasInternRetry,hasDormRejection,scheduleNewEvents,scenarioSchedule} from '../dist/scenarios.js';
+import {eventTimes as playTimes,newGame as actualGame,tick,speed,hit,collect,dodge,useBoost,apply,ending,rates,HIT_GAP} from '../dist/core.js';
+import {getScenario as playEvent,scenarioSchedule as plan,candidateScenario as getScenario,candidateSlots as scenarioSchedule,resolve,baseEventCount,scheduleExtraEvents,hasEarlyRomance,hasInternRetry,hasDormRejection,scheduleNewEvents} from '../dist/scenarios.js';
+// 개별 후보의 조건·결과 검사와 실제 5회 편성 검사를 분리한다.
+const eventTimes=s=>scenarioSchedule(s).map(slot=>slot.time);
 // 결과와 연계 조건을 검증하는 기존 검사는 등장 확률을 고정한다.
 const linkedIds=['sophomoreClub','datingReality','portfolioProject','certificateValue','companyContact','researchJobOffer','researchReality','internFirstDay','recommendationLetter','finalPersuasion'];
 // sophomoreClubOpen=1: 1학년 홍보지를 못 본 사람의 2학년 동아리 활동(50%)은 기존 검사에서 끈다.
 const linkedRolls={...Object.fromEntries(linkedIds.map(id=>[id,0])),sophomoreClubOpen:1};
 function freshGame(){
  const s=actualGame();
- delete s.yearEventKeys;
+
  s.newEventRolls={...linkedRolls};
  return s;
 }
@@ -40,7 +42,25 @@ check('선택 감속의 마지막 프레임도 추격에 반영하고 충돌로 
   assert.equal(slow.slow,3.5);
 });
 check('충돌·무적·연속 회피 가속과 토큰 수집',()=>{const s=newGame();const g=s.gap;assert(hit(s));assert.equal(s.hits,1);assert.equal(s.gap,g-HIT_GAP);assert(!hit(s));assert.equal(s.hits,1);s.invulnerable=0;for(let i=0;i<5;i++)dodge(s);assert.equal(s.boost,0);assert(!useBoost(s));s.charge=100;const f0=s.fatigue;assert(useBoost(s));assert.equal(s.boost,2.6);assert.equal(s.charge,0);assert(s.fatigue>f0);assert(!useBoost(s));const c=newGame();tick(c,1);assert(c.charge>0&&c.charge<100);const score=s.score;collect(s);assert.equal(s.coins,0);assert.equal(s.score,score+80);s.slow=0;assert(speed(s)>speed(newGame()));});
-check('코인과 회피를 모두 해도 달리는 동안 교수님이 다가온다',()=>{for(const y of[1,2,3,4])for(const g0 of[5,10,20]){const s=newGame();s.year=y;s.gap=g0;s.interest=0;s.eventIndex=3;let next=0;for(let i=0;i<1200;i++){next-=1/60;if(next<=0){next=[1.25,1.1,.98,.88][y-1];dodge(s);for(let k=0;k<4;k++)collect(s);}if(s.charge>=100)useBoost(s);s.yearTime=0;tick(s,1/60);}assert(s.gap<g0,'year '+y+' start '+g0+' gap '+s.gap);}});
+check('학년과 거리에 따른 자연 추격은 80%, 관심도·피로도·감속·부스터는 원래 효과 적용',()=>{
+ for(const year of [1,2,3,4])for(const [gap,base] of [[5,.44],[10,.46],[20,.5]]){
+  for(const [slow,boost,extra] of [[0,0,0],[1,0,.4],[0,1,-.85]]){
+   const s={...newGame(),year,gap,slow,boost,interest:18,fatigue:80};
+   tick(s,1);
+   const rate=(base+(year-1)*.05)*.8+18*.003+.20;
+   assert(Math.abs(s.gap-(gap-rate-extra))<1e-9);
+  }
+ }
+});
+check('1학년 근거리에서 코인과 회피를 모두 챙기고 부스터를 쓰면 거리를 벌릴 수 있다',()=>{
+ const s={...newGame(),gap:5,interest:0};
+ for(let i=0;i<1200;i++){
+  if(i%75===0){dodge(s);for(let k=0;k<4;k++)collect(s);}
+  if(s.charge>=100)useBoost(s);
+  s.yearTime=0;tick(s,1/60);
+ }
+ assert(Math.abs(s.gap-5.29)<1e-8);
+});
 check('실시간 추격, 고학년 가속, 관심도·피로도 페널티',()=>{const s=newGame();const base=speed(s),g=s.gap;tick(s,1);assert(s.gap<g);const t=newGame();t.interest=90;tick(t,1);assert(t.gap<s.gap);s.year=4;assert(speed(s)>base);s.fatigue=80;assert(speed(s)<23+s.year*2.6);});
 check('멀티 엔딩 6종의 경계값과 포획 우선순위',()=>{
   const s=newGame();
@@ -55,7 +75,13 @@ check('멀티 엔딩 6종의 경계값과 포획 우선순위',()=>{
 });
 // 기본 별은 피로 회복 없이 거리만 0.05m 늘린다. 완주 경로는 0.5초마다 별을 하나 획득한다.
 const starIntervalFrames = 25;
-check('1~4학년 기본 및 조건부 추가 이벤트를 마치고 결승선 도달',()=>{for(const [roll,plan]of[[1,['freshman','exam','meeting','vacation']],[1,['kickoff','festival','meeting','vacation']],[0,['freshman','exam','meeting','vacation']]])for(const sy of[1,2,3])for(const [r2,r3] of [[.1,.1],[.9,.1],[.9,.9]]){const s=newGame();s.skipClassYear=sy;s.year1Plan=plan;s.registrationRoll=roll;s.romanceYear2Roll=r2;s.romanceYear3Roll=r3;let events=0,finished=false;const extras=[];for(let frame=0;frame<20000;frame++){const signal=tick(s,.02);if(frame%60===0)dodge(s);if(frame%starIntervalFrames===0)collect(s,'star-point');if(s.charge>=100)useBoost(s);if(signal==='choice'){const e=getScenario(s);assert(e);const dorm=hasDormRejection(s),early=hasEarlyRomance(s);const afterDorm=s.eventIndex-(dorm?1:0);const extra=dorm&&s.eventIndex===0?'dormRejection':early&&afterDorm===0?'clubRomance':s.extraEvents[afterDorm-baseEventCount(s)-(early?1:0)];if(extra)extras.push(extra);const pick=extra?0:1;apply(s,resolve(s,e.choices[pick],()=>0).delta);s.eventIndex++;events++;}if(signal==='burnout')s.fatigue=48;if(signal==='work')apply(s,{money:25,fatigue:17});if(signal==='scholarship'){s.scholarship=true;apply(s,{money:22,interest:8});}assert.notEqual(signal,'caught','회피하는 플레이어는 완주 가능해야 함');if(signal==='finish'){finished=true;break;}}assert(finished);assert.equal(events,(roll===0?15:14)+extras.length);assert.equal(new Set(extras).size,extras.length);assert.equal(extras.includes('sophomoreClub'),extras.includes('freshmanClub'));assert.equal(extras.includes('clubRomance'),extras.includes('sophomoreClub')&&(r2<.7||r3<.3));assert.equal(s.year,4);}});
+check('감속과 가속 종료가 프레임 중간에 걸려도 이동 점수와 추격 거리가 같다',()=>{
+ const a=actualGame();Object.assign(a,{slow:.01,boost:.03});
+ const b=structuredClone(a);
+ tick(a,.05);
+ for(const dt of [.01,.02,.02])tick(b,dt);
+ for(const key of ['score','gap'])assert(Math.abs(a[key]-b[key])<1e-9);
+});
 check('대타 알바: 재산 25 미만 또는 학점 3.7 이상이면 한 판에 한 번 예약',()=>{
  for(const [money,gpa,expected] of [[25,3.69,false],[24.9,3.69,true],[25,3.7,true],[20,4,true],[50,3.6999999999999997,true]]){
   const s=newGame();Object.assign(s,{money,gpa,skipClassYear:0});
@@ -112,22 +138,18 @@ check('2학년 동아리 활동: 1학년 홍보지를 못 본 사람도 50% 확�
  let n=0;for(let i=0;i<4000;i++){const s=newGame();Object.assign(s,{year:2,skipClassYear:0,registrationRoll:1,money:50,gpa:2.7});delete s.newEventRolls.sophomoreClubOpen;scheduleExtraEvents(s);if(s.extraEvents.includes('sophomoreClub'))n++;}
  assert(n>1800&&n<2200,'홍보지를 못 본 사람 약 50% '+n);
 });
-check('동아리와 대타가 같은 학년에 예약되어도 순서가 유지되고 학년이 정상 전환된다',()=>{
- const s=newGame();Object.assign(s,{year:1,skipClassYear:1,money:20,gpa:2.8,yearTime:23.9,gap:24});
- s.eventIndex=baseEventCount(s);
- assert.equal(tick(s,.1),'choice');
- assert.deepEqual(eventTimes(s),[4,8.5,13,17.5,22,24,25]);
- assert.equal(getScenario(s).title,'동아리 홍보지');
- apply(s,resolve(s,getScenario(s).choices[1]).delta);
- s.eventIndex++;
- assert.equal(tick(s,1),'choice');
- assert.equal(getScenario(s).title,'알바 대타 제안');
- apply(s,resolve(s,getScenario(s).choices[1]).delta);
- s.eventIndex++;
- assert.equal(tick(s,1),'year');
- assert.equal(s.year,2);assert.equal(s.eventIndex,0);assert.deepEqual(s.extraEvents,[]);
- assert.equal(tick(s,.01),null);
- assert.deepEqual(s.extraEvents,['sophomoreClub']);
+check('공통 이벤트와 후속 후보가 몰려도 현재 학년 5개는 고정된다',()=>{
+ const s=freshGame();Object.assign(s,{skipClassYear:1,year1Plan:['kickoff','exam','meeting','vacation'],birthdayYear:1});
+ const titles=plan(s).map(x=>x.event.title);
+ assert.equal(titles.length,5);
+ apply(s,resolve(s,playEvent(s).choices[1],()=>0).delta);
+ s.eventIndex++;s.money=14;tick(s,.01);
+ assert.deepEqual(plan(s).map(x=>x.event.title),titles);
+ assert(!titles.includes('선배님의 술 한잔'));
+ assert(s.nextCandidates.some(x=>x.event.title==='선배님의 술 한잔'));
+ assert(s.nextCandidates.some(x=>x.eventId==='partTimeOffer'));
+ s.eventIndex=5;s.yearTime=25.99;tick(s,.02);
+ assert.equal(s.year,2);assert(plan(s).some(x=>x.event.title==='선배님의 술 한잔'));
 });
 check('동아리 연애: 가입자만 2학년 70%, 미등장 시 3학년 초반 30%, 중복 없음',()=>{
  for(const [joined,r2,r3,year] of [[true,.699,.1,2],[true,.7,.299,3],[true,.7,.3,0],[false,0,0,0]]){
@@ -170,22 +192,14 @@ check('동아리 연애: 캐릭터별 상대와 대사, 50:50 결과 및 CC 거�
   assert.deepEqual(resolve(s,ev.choices[1]).delta,{gpa:1,fatigue:-3,interest:8});
  }
 });
-check('2학년 동아리·대타·연애가 모두 등장해도 마지막 선택 후 정상 전환',()=>{
- const s=newGame();Object.assign(s,{year:2,skipClassYear:2,registrationRoll:0,romanceYear2Roll:0,money:20,gap:24,yearTime:23.9,flags:{freshmanClubSeen:true}});
- s.eventIndex=baseEventCount(s);
- assert.equal(tick(s,.1),'choice');
- assert.equal(getScenario(s).title,'1학년때 못해본 동아리 활동');
- apply(s,resolve(s,getScenario(s).choices[0]).delta);s.eventIndex++;
- assert.equal(tick(s,1),'choice');
- assert.deepEqual(eventTimes(s),[4,8.5,13,17.5,22,24,25,25.5]);
- assert.equal(getScenario(s).title,'알바 대타 제안');
- apply(s,resolve(s,getScenario(s).choices[0]).delta);s.eventIndex++;
- assert.equal(tick(s,.5),'choice');
- assert.equal(getScenario(s).title,'동아리에서 만난 인연');
- apply(s,resolve(s,getScenario(s).choices[0],()=>0).delta);s.eventIndex++;
- assert.equal(tick(s,.5),'year');
- assert.equal(s.year,3);
- scheduleExtraEvents(s);assert.equal(hasEarlyRomance(s),false);
+check('동아리 가입 후 연애 후보는 다음 학년에만 편성',()=>{
+ const s=newGame();Object.assign(s,{year:2,skipClassYear:1,registrationRoll:1,romanceYear2Roll:0,flags:{freshmanClubSeen:true}});
+ const slots=plan(s);s.eventIndex=slots.findIndex(x=>x.eventId==='sophomoreClub');
+ apply(s,resolve(s,playEvent(s).choices[0]).delta);s.eventIndex++;tick(s,.01);
+ assert(!slots.some(x=>x.eventId==='clubRomance'));
+ assert(s.nextCandidates.some(x=>x.eventId==='clubRomance'));
+ s.eventIndex=5;s.yearTime=25.99;tick(s,.02);
+ assert.equal(plan(s).filter(x=>x.eventId==='clubRomance').length,1);
 });
 check('인턴 재도전 등장: 최초 인턴 불합격자만 70% 확률로 한 번',()=>{
  for(const [pick,initialRoll,retryRoll,expected] of [[0,0,0,false],[1,0,0,false],[1,.99,0,true],[1,.99,.3499,true],[1,.99,.35,true],[1,.99,.699,true],[1,.99,.7,false]]){
@@ -223,66 +237,55 @@ check('인턴 재도전 결과: 연구실 재선택은 기존 효과, 재지원�
   assert.equal(hasInternRetry(s),false);
  }
 });
-check('3학년 초반 연애·인턴 재도전·자체 공강·대타가 겹쳐도 순서가 유지된다',()=>{
- for(const variantRoll of [0,.35]){
- const s=newGame();Object.assign(s,{year:3,skipClassYear:3,money:20,gap:24,scholarship:true,internRetryRoll:variantRoll,flags:{romanceYear3Queued:true,romanceYear3Checked:true}});
- const titles=[];
- // 첫 인턴 시도는 실패, 재도전은 성공시키고 각 이벤트의 실제 시각에 도달한다.
- while(s.eventIndex<eventTimes(s).length){
-  const time=eventTimes(s)[s.eventIndex];
-  s.yearTime=time-.001;
-  assert.equal(tick(s,.002),'choice');
-  const ev=getScenario(s);titles.push(ev.title);
-  const pick=ev.title==='교수님의 연구실 제안'||ev.title==='다시 찾아온 기회'||ev.title==='선배님과의 식사'?1:0;
-  const roll=ev.title==='교수님의 연구실 제안'?.99:0;
-  apply(s,resolve(s,ev.choices[pick],()=>roll).delta);s.eventIndex++;
-  scheduleExtraEvents(s);
- }
- assert.deepEqual(titles,['동아리에서 만난 인연','교수님의 연구실 제안','친구의 자체 공강 제안','영어 시험이 다가온다',variantRoll<.35?'다시 찾아온 기회':'선배님과의 식사','취업 박람회','알바 대타 제안']);
- assert.equal(new Set(titles).size,titles.length);
- s.yearTime=25.99;assert.equal(tick(s,.02),'year');
- assert.equal(s.year,4);assert.equal(getScenario(s).title,'정규직 전환 면접');
+check('3학년 인턴 재도전 두 종류 모두 4학년으로 이월',()=>{
+ for(const roll of [0,.35]){
+  const s=newGame();Object.assign(s,{year:3,skipClassYear:3,money:20,gap:24,internRetryRoll:roll});
+  plan(s);apply(s,resolve(s,playEvent(s).choices[1],()=>.99).delta);
+  s.eventIndex++;tick(s,.01);
+  assert(!plan(s).some(x=>x.eventId==='internRetry'));
+  s.yearTime=25.99;s.eventIndex=5;tick(s,.02);
+  assert.equal(plan(s).find(x=>x.eventId==='internRetry').event.title,roll<.35?'다시 찾아온 기회':'선배님과의 식사');
  }
 });
 check('기숙사 탈락: 2.5 미만일 때만 학년 전환 직후 한 번, 종료 학년 제외',()=>{
  for(const year of [1,2,3])for(const [gpa,expected] of [[2.49,true],[2.5,false],[2.51,false]]){
   const s=newGame();Object.assign(s,{year,gpa,skipClassYear:0,registrationRoll:1,gap:24,yearTime:24,flags:{freshmanClubChecked:true}});
-  s.eventIndex=eventTimes(s).length;
+  s.eventIndex=playTimes(s).length;
   assert.equal(tick(s,.01),null);
   assert.equal(hasDormRejection(s),false);
   s.yearTime=25.99;
   assert.equal(tick(s,.02),'year');
   assert.equal(s.year,year+1);
   assert.equal(hasDormRejection(s),expected);
-  assert.equal(eventTimes(s)[0]===0,expected);
+  assert.equal(playTimes(s)[0]===0,expected);
   if(!expected){assert.equal(tick(s,.01),null);continue;}
   assert.equal(tick(s,.01),'choice');
-  const event=getScenario(s);
+  const event=playEvent(s);
   assert.equal(event.title,'기숙사 탈락');
   assert.deepEqual(resolve(s,event.choices[0]).delta,{money:-20,fatigue:8,slow:2});
   assert.deepEqual(resolve(s,event.choices[1]).delta,{fatigue:20,money:10,slow:2});
   apply(s,resolve(s,event.choices[0]).delta);s.eventIndex++;
   assert.equal(tick(s,.01),null);
-  s.money=45;s.fatigue=12;s.gap=24;s.yearTime=25.99;s.eventIndex=eventTimes(s).length;
+  s.money=45;s.fatigue=12;s.gap=24;s.yearTime=25.99;s.eventIndex=playTimes(s).length;
   const transition=s.year===4?'finish':'year';
   assert.equal(tick(s,.02),transition);
   if(s.year!==year+1)assert.equal(hasDormRejection(s),false);
  }
- const s=newGame();Object.assign(s,{year:4,gpa:2.4,yearTime:25.99,eventIndex:3,skipClassYear:0,gap:24});
+ const s=newGame();Object.assign(s,{year:4,gpa:2.4,yearTime:25.99,eventIndex:5,skipClassYear:0,gap:24});
  assert.equal(tick(s,.02),'finish');
  assert.equal(s.dormRejectionYear,undefined);
 });
 check('기숙사와 3학년 초반 연애가 겹쳐도 둘 다 등장하고 기존 첫 이벤트가 유지된다',()=>{
  const s=newGame();Object.assign(s,{year:3,dormRejectionYear:3,gpa:2.4,skipClassYear:0,flags:{romanceYear3Queued:true,romanceYear3Checked:true},gap:24});
- assert.deepEqual(eventTimes(s),[0,2.5,6,13.5,20.5]);
+ assert.deepEqual(playTimes(s),[0,8.5,13,17.5,22]);
  assert.equal(tick(s,.01),'choice');
- assert.equal(getScenario(s).title,'기숙사 탈락');
- apply(s,resolve(s,getScenario(s).choices[1]).delta);s.eventIndex++;
- s.yearTime=2.49;assert.equal(tick(s,.02),'choice');
- assert.equal(getScenario(s).title,'동아리에서 만난 인연');
- apply(s,resolve(s,getScenario(s).choices[1]).delta);s.eventIndex++;
- s.yearTime=5.99;assert.equal(tick(s,.02),'choice');
- assert.equal(getScenario(s).title,'교수님의 연구실 제안');
+ assert.equal(playEvent(s).title,'기숙사 탈락');
+ apply(s,resolve(s,playEvent(s).choices[1]).delta);s.eventIndex++;
+ s.yearTime=8.49;assert.equal(tick(s,.02),'choice');
+ assert.equal(playEvent(s).title,'동아리에서 만난 인연');
+ apply(s,resolve(s,playEvent(s).choices[1]).delta);s.eventIndex++;
+ s.yearTime=12.99;assert.equal(tick(s,.02),'choice');
+ assert.equal(playEvent(s).title,'교수님의 연구실 제안');
 });
 check('새 시나리오 11종: 정확한 결과와 등장 조건, 학년 진행을 유지',()=>{
  const s=freshGame();Object.assign(s,{skipClassYear:0,registrationRoll:1,birthdayYear:1,newEventRolls:{...linkedRolls,withdrawal:0,examNotes:0,contest:0,interviewConflict:0,livingSupport:0}});
@@ -355,7 +358,7 @@ check('새 이벤트가 포함된 전체 게임에서 선택 순서와 전환이
    s.gap=24;
    const signal=tick(s,.02);
    if(signal==='choice'){
-    const event=getScenario(s);assert(event);
+    const event=playEvent(s);assert(event);
     assert(!observed.has(event.title),'중복 '+event.title);
     observed.add(event.title);
     const idx=event.title==='동아리 홍보지'?0:event.title==='동아리에서 만난 인연'?pickRomance:0;
@@ -367,7 +370,7 @@ check('새 이벤트가 포함된 전체 게임에서 선택 순서와 전환이
    if(signal==='finish'){finished=true;break;}
   }
   assert(finished);
-  for(const title of ['수강 철회 기간','동기들의 족보 공유','공모전 참가 제안','친구의 생일','학부연구생의 현실','면접 일정이 겹쳤다'])assert(observed.has(title),title);
+  assert.equal(observed.size,20);
  }
 });
 check('선배님의 술 한잔과 족보 공유는 같은 판에 등장하지 않는다',()=>{
@@ -402,7 +405,7 @@ check('4학년 추천서·졸업사진·마지막 설득의 조건과 결과',()
   [false,false,true,0,['recommendationLetter','finalPersuasion']],
   [true,true,true,0,['graduationPhoto','finalPersuasion']]
  ]){
-  const s=actualGame();Object.assign(s,{year:4,skipClassYear:0,birthdayYear:0,newEventRolls:{...linkedRolls,graduationPhoto:photoRoll,interviewConflict:1},flags:{intern,converted,seniorInternApplied:senior}});
+  const s=actualGame();Object.assign(s,{year:4,gpa:3.2,skipClassYear:0,birthdayYear:0,newEventRolls:{...linkedRolls,internFirstDay:1,graduationPhoto:photoRoll,interviewConflict:1},flags:{intern,converted,seniorInternApplied:senior}});
   scheduleNewEvents(s);
   const ids=scenarioSchedule(s).filter(slot=>slot.id).map(slot=>slot.id);
   assert.deepEqual(ids,expected);
@@ -444,33 +447,30 @@ check('선배 식사에서 인턴 재지원한 경우에만 마지막 설득, �
   assert.equal(scenarioSchedule(s).some(slot=>slot.eventId==='finalPersuasion'),expected);
  }
 });
-check('학년 전용 최대 5개 제한, 공통 랜덤 이벤트는 예외',()=>{
+check('공통과 학년 전용 후보 모두 합쳐 매 학년 정확히 5회',()=>{
  const crowded=actualGame();Object.assign(crowded,{year:4,flags:{seniorInternApplied:true,intern:true,converted:true},dormRejectionYear:4,birthdayYear:4,gpa:2.8,money:10,extraEvents:['partTimeOffer'],newEventRolls:{...linkedRolls,graduationPhoto:0,interviewConflict:0,livingSupport:0}});
  scheduleNewEvents(crowded);
- const slots=scenarioSchedule(crowded);
- assert.equal(slots.filter(slot=>!slot.common).length,5);
- assert(slots.some(slot=>slot.eventId==='graduationPhoto'));
+ const slots=plan(crowded);
+ assert.equal(slots.length,5);assert.equal(slots[0].eventId,'dormRejection');
  assert(slots.some(slot=>slot.eventId==='finalPersuasion'));
- for(const id of ['dormRejection','partTimeOffer','livingSupport','birthday'])assert(slots.some(slot=>slot.eventId===id&&slot.common));
- assert(slots.length>5);
  for(const first of ['kickoff','freshman'])for(const pick of [0,1])for(const roll of [0,.99]){
   const s=actualGame();Object.assign(s,{skipClassYear:2,registrationRoll:0,year1Plan:[first,'exam','meeting','vacation'],romanceYear2Roll:0,romanceYear3Roll:0,internRetryRoll:.5,birthdayYear:3,newEventRolls:{...linkedRolls,...Object.fromEntries(newIds.map(id=>[id,0]))}});
   const count=[0,0,0,0],seen=Array.from({length:4},()=>new Set());let done=false;
   for(let frame=0;frame<3000;frame++){
    s.gap=24;
    const signal=tick(s,.05);
-   assert(scenarioSchedule(s).filter(slot=>!slot.common).length<=5);
+   assert.equal(plan(s).length,5);
    if(signal==='choice'){
-    const slot=scenarioSchedule(s)[s.eventIndex],e=getScenario(s);
+    const e=playEvent(s);
     assert(e);assert(!seen[s.year-1].has(e.title));seen[s.year-1].add(e.title);
-    if(!slot.common)count[s.year-1]++;
+    count[s.year-1]++;
     apply(s,resolve(s,e.choices[e.title==='개강파티'||e.title==='교수님의 연구실 제안'||e.title==='선배님과의 식사'?pick:0],()=>roll).delta);s.eventIndex++;
    }else if(signal==='burnout')s.fatigue=48;
    else if(signal==='work')apply(s,{money:25,fatigue:17});
    else if(signal==='scholarship'){s.scholarship=true;apply(s,{money:22,interest:8});}
    else if(signal==='finish'){done=true;break;}
   }
-  assert(done);assert(count.every(n=>n<=5));
+  assert(done);assert(count.every(n=>n===5));
   assert(!seen[2].has('다시 찾아온 기회')||!seen[3].has('교수님의 마지막 설득'));
  }
 });
@@ -522,11 +522,9 @@ check('추가 취업 연계 시나리오 수치와 공모전 인턴 합격 85%·
  }
  const crowded=actualGame();Object.assign(crowded,{year:3,skipClassYear:3,birthdayYear:3,money:14,newEventRolls:{...linkedRolls},flags:{sideProject:true,certificatePassed:true,contestWinner:true,research:true}});
  scheduleExtraEvents(crowded);scheduleNewEvents(crowded);
- const slots=scenarioSchedule(crowded);
- assert.equal(slots.filter(slot=>!slot.common).length,5);
- assert(slots.some(slot=>slot.eventId==='companyContact'));
- assert(slots.some(slot=>slot.eventId==='researchJobOffer'));
- assert(slots.some(slot=>slot.common));
+ const slots=plan(crowded);
+ assert.equal(slots.length,5);assert(slots.some(slot=>slot.eventId==='companyContact'));
+ assert(slots.some(slot=>slot.eventId==='skipClass'));
 });
 check('연계 시나리오: 조건 충족 후 80%로 한 번만 등장 판정, 80% 경계에서는 미등장',()=>{
  const cases=[
