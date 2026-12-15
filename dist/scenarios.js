@@ -3,8 +3,26 @@ const opt=(title,desc,outcomes,type)=>({title,desc,outcomes,type});
 // 술자리 결과 확률: 즐거운 시간 · 늦잠 · 친구와 다툼 · 교수님께 들킴
 export const PARTY_RATES=[.55,.2,.15,.1];
 const out=(title,text,delta)=>({title,text,delta});
-const study=(title,desc,gain=.35,spec=5)=>opt(title,desc,[out('노력은 배신하지 않았다!','좋은 성적을 받았습니다. 교수님이 눈여겨보기 시작합니다.',{gpa:gain,spec,fatigue:13,interest:9,gap:2}),out('아쉬운 결과','공부한 만큼 점수가 나오지 않았습니다.',{gpa:.08,spec:2,fatigue:15,interest:3}),out('밤샘의 역효과','집중력이 떨어져 실수가 늘었습니다. 쉬어갈 때도 필요합니다.',{gpa:-.12,fatigue:22,gap:-1})],'study');
-const rest=(title='일찍 귀가한다')=>opt(title,'피로 회복 · 추격 거리 증가 · 학점 -0.2 · 취업 스펙 -5',[out('충분한 재충전','푹 쉬고 몸이 가벼워졌습니다.',{fatigue:-23,interest:-5,gap:3.5,gpa:-.2,spec:-5})]);
+const STUDY_TEXT={
+ '도서관에서 공부한다':['나 혹시 대학 공부에 재능 있는 거 아니야?','분명 공부한 건데 시험지 앞에서는 기억이 안 난다,,','밤새 공부했는데 시험장에서 졸고 말았다.'],
+ '전공 시험에 집중한다':['드디어 전공 과목에서 좋은 성적을 받았다!','공부한 것보다 시험 문제가 더 어려웠다.','밤을 새우고 보니 아는 문제도 틀렸다,,'],
+ '자격증 시험에 도전':['드디어 이력서에 쓸 게 하나 생겼다!!','아쉽게 합격 점수에 못 미쳤다. 다음엔 꼭 따자.','응시료가 아까운데 집중력이 바닥이었다,,'],
+ '학회 발표를 준비한다':['발표는 성공했는데 교수님이 대학원 이야기를 꺼내신다. 큰일 났다.','질문을 받고 좀 당황했지만 좋은 경험이었다.','발표 자료는 완성했는데 정작 발표하다가 말을 잊었다.'],
+ '어학 시험을 준비한다':['기업 지원에 필요한 어학 점수를 확보했다!','목표 점수에 조금 모자란다. 다시 도전하자.','LC에서 분명 영어를 하는데 한마디도 못 알아들었다,,'],
+ '졸업 논문부터 마무리한다':['교수님이 수정할 부분이 없다고 하셨다. 이게 얼마 만이야!','수정 사항이 아직 남았지만 논문은 진전됐다.','밤새 썼더니 교수님이 고칠 부분을 한가득 표시하셨다.'],
+ '논문과 남은 과목에 집중':['남은 과목 성적도 잘 받고 논문도 잘 마무리했다! 이제 진짜 졸업인가?','겨우 남은 과목을 마무리했는데 성적은 아쉽다.','졸업 심사가 코앞인데 실수가 하나씩 발견된다,,']
+};
+const REST_TEXT={
+ '일찍 귀가한다':'동기들보다 일찍 들어와 푹 잤다. 내일 수업은 버틸 만하겠다!',
+ '잠을 충분히 잔다':'오랜만에 푹 잤다. 시험은 다 못 외웠지만 머리는 맑다.',
+ '이번 방학은 재충전':'자격증은 다음 방학에 도전하고 이번 방학은 제대로 충전했다.',
+ '쉬면서 컨디션을 관리한다':'준비는 잠시 미뤘지만 기운을 되찾았다. 다시 시작해보자.',
+ '충분히 쉬고 면접에 간다':'준비를 더 하진 못했지만 잠을 푹 자고 맑은 정신으로 면접에 갈 수 있겠다.'
+};
+// 문구가 따로 없는 선택지(예: 일상 이벤트의 '남아서 공부한다')는 기존 기본 문구를 쓴다.
+const STUDY_DEFAULT=['좋은 성적을 받았습니다. 교수님이 눈여겨보기 시작합니다.','공부한 만큼 점수가 나오지 않았습니다.','집중력이 떨어져 실수가 늘었습니다. 쉬어갈 때도 필요합니다.'];
+const study=(title,desc,gain=.35,spec=5)=>{const t=STUDY_TEXT[title]??STUDY_DEFAULT;return opt(title,desc,[out('노력은 배신하지 않았다!',t[0],{gpa:gain,spec,fatigue:13,interest:9,gap:2}),out('아쉬운 결과',t[1],{gpa:.08,spec:2,fatigue:15,interest:3}),out('밤샘의 역효과',t[2],{gpa:-.12,fatigue:22,gap:-1})],'study');};
+const rest=(title='일찍 귀가한다')=>opt(title,'피로 회복 · 추격 거리 증가 · 학점 -0.2 · 취업 스펙 -5',[out('충분한 재충전',REST_TEXT[title]??'푹 쉬고 몸이 가벼워졌습니다.',{fatigue:-23,interest:-5,gap:3.5,gpa:-.2,spec:-5})]);
 // 1~3학년 중 한 번 나오는 자체 공강 이벤트. 놀러 가면 술자리와 같은 확률(PARTY_RATES)로 결과가 갈린다.
 const SKIP_CLASS_INDEX=1;
 const skipClass=()=>({title:'친구의 자체 공강 제안',text:'“오늘 날씨 미쳤다. 수업 째고 바다 보러 가자!” 친구가 벌써 버스 시간을 찾아보고 있습니다.',choices:[opt('같이 놀러 간다','피로 크게 감소 · 지출 · 출석, 다툼, 교수님께 들킬 위험',[out('최고의 하루','바다를 보며 실컷 웃었습니다. 오랜만에 머리가 맑아졌습니다.',{fatigue:-18,money:-12,interest:-5,gap:2,gpa:-.05}),out('하필 오늘 출석 체크','돌아와 보니 출석 체크와 깜짝 퀴즈가 있었습니다.',{gpa:-.2,fatigue:-8,money:-12,interest:3}),out('친구와 말다툼','일정 문제로 다투고 돌아오는 내내 어색했습니다.',{fatigue:14,money:-10,gpa:-.05}),out('교수님께 딱 걸렸다','“어제 바다는 좋았나? 그 열정이면 연구도 잘하겠어.” 교수님의 관심이 커졌습니다.',{fatigue:-8,money:-10,interest:14,gap:-2,gpa:-.05})],'party'),opt('강의에 참석한다','학점 소폭 상승 · 교수님 관심 소폭 상승',[out('성실함이 빛났다','수업에서 시험 힌트를 얻었습니다.',{gpa:.12,spec:2,fatigue:6,interest:5}),out('친구가 서운해한다','수업은 들었지만 친구의 단톡 답장이 짧아졌습니다.',{gpa:.1,fatigue:10,interest:5})])]});
@@ -185,7 +203,7 @@ const recommendationLetter=()=>({title:'교수님의 추천서',text:'지원하�
  opt('교수님께 추천서를 부탁드린다','스펙 상승 · 교수 관심도 크게 상승',[out('추천서와 입학 원서','추천서는 받았는데 대학원 입학 원서도 같이 받았다…',{spec:15,interest:25,gap:-2})]),
  opt('내 스펙으로 당당히 지원한다','스펙 상승 · 피로 증가 · 교수 관심도 감소',[out('나만의 길','교수님 도움 없이도 충분히 해낼 수 있다!',{spec:5,fatigue:8,interest:-5})])
 ]});
-const graduationPhoto=()=>({title:'졸업사진 촬영',text:'정규직 전환에 성공하고 나니 벌써 졸업사진을 찍을 때가 됐다. 대학생활이 정말 끝나가는 것 같다.',choices:[
+const graduationPhoto=()=>({title:'졸업사진 촬영',text:'벌써 졸업사진을 찍을 때가 됐다. 이제 면접도 준비해야 하는데, 졸업사진을 찍으러 갈까?',choices:[
  opt('마지막 추억을 남기러 간다','지출 · 피로와 교수 관심도 감소',[out('마지막 추억','새내기였던 게 엊그제 같은데 벌써 졸업이라니,,',{money:-10,fatigue:-20,interest:-5})]),
  opt('사진은 됐고 취업 준비나 하자','지출 · 스펙 상승 · 피로 증가',[out('취업 준비는 계속된다','졸업사진 대신 이력서에 넣을 증명사진을 찍었다.',{money:-3,spec:8,fatigue:5})])
 ]});
@@ -194,8 +212,11 @@ const finalPersuasion=()=>({title:'교수님의 마지막 설득',text:'졸업�
  opt('교수님, 저는 정말 취업할 건데요?','교수 관심도 감소 · 스펙 상승 · 3초 가속',[out('나의 진로를 선택했다','드디어 교수님께 내 진심을 전달했다!',{interest:-25,spec:5,gap:4,boost:3})])
 ]});
 const portfolioProject=()=>({title:'포트폴리오가 된 프로젝트',text:'1학년 때 만들었던 사이드 프로젝트가 문득 생각났다. 조금만 보완하면 취업 포트폴리오로 쓸 수 있을 것 같은데?',choices:[
- opt('기존 프로젝트를 발전시킨다','스펙 상승 · 피로 증가 · 지출',[out('대표 포트폴리오 완성','새내기 때 만든 프로젝트가 나의 대표 포트폴리오가 됐다!',{spec:18,fatigue:15,money:-5})]),
- opt('새로운 프로젝트를 시작한다','스펙 상승 · 피로 증가',[out('미완성 프로젝트','이것저것 만들다 보니 완성한 프로젝트가 없다,,',{spec:8,fatigue:20})])
+ opt('기존 프로젝트를 발전시킨다','안정적인 스펙 상승 · 피로 증가',[out('대표 포트폴리오 완성','새내기 때 만든 프로젝트가 나의 대표 포트폴리오가 됐다!',{spec:13,fatigue:8})]),
+ opt('새로운 프로젝트를 시작한다','성공 확률 60% · 스펙 상승 · 피로 증가',[
+  out('대박 난 프로젝트','새롭게 만든 프로젝트가 생각보다 훨씬 잘 완성됐다. 이력서에 자신 있게 넣을 수 있겠다!',{spec:25,fatigue:15}),
+  out('미완성 프로젝트','이것저것 만들다 보니 완성한 프로젝트가 없다,,',{spec:4,fatigue:20})
+ ],'portfolioRisk')
 ]});
 const certificateValue=()=>({title:'자격증의 위력',text:'관심 있던 기업에서 인턴 채용 공고를 올렸다. 어? 전에 취득했던 자격증이 우대사항에 있네!',choices:[
  opt('자격증을 활용해 지원서를 작성한다','스펙 상승 · 피로 증가',[out('우대사항 충족','그때 따놓은 자격증 덕분에 서류 전형에서 좋은 평가를 받았다!',{spec:15,fatigue:5})]),
@@ -212,7 +233,55 @@ const researchJobOffer=()=>({title:'교수님의 추천과 기업의 제안',tex
  opt('연구 경험을 살려 기업에 지원한다','스펙 상승 · 교수 관심도 감소',[out('연구 경험을 취업으로','연구실 경험이 취업에도 도움이 되는구나!',{spec:20,interest:-15,fatigue:10,gap:3})]),
  opt('교수님과 함께 연구를 계속한다','학점·스펙·재산 상승 · 교수 관심도 증가',[out('연구실에 남다','연구 실적은 쌓이는데 교수님의 기대도 점점 커진다…',{gpa:.4,spec:10,money:10,interest:25,fatigue:15})])
 ]});
-const EXTRA_SCENARIOS={partTimeOffer,freshmanClub,sophomoreClub,clubRomance,withdrawal,examNotes,datingReality,contest,researchReality,internFirstDay,leaveConcern,graduationShortage,interviewConflict,livingSupport,birthday,recommendationLetter,graduationPhoto,finalPersuasion,portfolioProject,certificateValue,companyContact,researchJobOffer};
+const parentalExpectations=()=>({title:'부모님의 기대',text:'부모님께서 슬슬 취업 준비는 잘 되어 가냐고 물으신다. 안정적인 직장에 들어갔으면 좋겠다고 하시는데…',choices:[
+ opt('부모님이 바라시는 안정적인 직장을 준비한다','취업 스펙 상승 · 피로도 증가',[out('기대에 부응하고 싶다','부모님을 실망시키고 싶지 않아서 채용 정보를 더 열심히 찾아봤다.',{spec:10,fatigue:12})]),
+ opt('내가 정말 하고 싶은 일을 찾아본다','취업 스펙 소폭 상승 · 피로 회복',[out('나의 진로를 찾아서','부모님께 솔직하게 말씀드리고 내가 관심 있던 직무를 알아보기로 했다.',{spec:6,fatigue:-8})])
+]});
+const lastFriendsTrip=()=>({title:'친구들과의 마지막 여행',text:'친구들이 졸업하면 다들 바쁠 테니 마지막으로 함께 여행을 가자고 한다. 면접 준비도 해야 하는데 어떡하지?',choices:[
+ opt('친구들과 마지막 여행을 다녀온다','재산 감소 · 피로도 판정 · 20%로 취업 정보 획득',[
+  out('잊지 못할 대학생활','졸업 전에 친구들과 좋은 추억을 만들었다. 이제 다시 힘내서 취업 준비를 해보자!',{money:-15,fatigue:-20}),
+  out('뜻밖의 인연','여행 중 우연히 현직자를 만나 취업 정보를 얻었다!',{money:-15,fatigue:-20,spec:8}),
+  out('어긋난 여행 계획','여행 계획이 틀어져 친구와 싸웠다. 이럴 줄 알았으면 집에 있을걸,,',{money:-15,fatigue:10})
+ ],'friendsTrip'),
+ opt('아쉽지만 면접 준비에 집중한다','취업 스펙 상승 · 피로도 증가',[out('취업하면 꼭 같이 가자','친구들과 여행은 못 갔지만 예상 면접 질문은 확실하게 준비했다.',{spec:10,fatigue:10})])
+]});
+const distantCareer=()=>({title:'연인과 취업 지역이 달라졌다',text:'나는 다른 지역의 기업에 지원하고 싶은데 애인은 지금 사는 지역에서 일하고 싶다고 한다. 졸업하면 장거리 연애를 해야 할지도 모른다.',choices:[
+ opt('서로 원하는 직장을 선택하고 장거리 연애를 해본다','취업 스펙 상승 · 피로도 소폭 감소',[out('서로의 꿈을 응원하기로 했다','떨어져 있어도 서로 응원하기로 했다. 마음 편히 원하는 기업에 지원했다.',{spec:10,fatigue:-5})]),
+ opt('연인과 같은 지역에서 일할 기회를 찾아본다','취업 스펙 감소 · 피로 회복',[out('함께할 미래를 선택했다','지원할 기업은 조금 줄었지만 졸업 후에도 함께할 생각에 마음이 편해졌다.',{spec:-3,fatigue:-12})])
+]});
+const firstSalary=()=>({title:'첫 월급을 상상하다',text:'인턴에 합격했다는 소식을 듣고 친구들이 밸런스 게임을 제안한다. “평생 일해야 한다면 높은 연봉이 중요해? 아니면 적성에 맞는 일이 중요해?”',choices:[
+ opt('적성에 안 맞지만 연봉 8,000만 원인 직장','취업 스펙 상승 · 피로도 증가',[out('돈이 최고지!','일은 힘들어도 통장에 찍힐 월급을 생각하니 공부할 의욕이 생겼다!',{spec:12,fatigue:8})]),
+ opt('적성에 딱 맞지만 연봉 3,000만 원인 직장','취업 스펙 상승 · 피로도 감소',[out('행복이 더 중요해!','평생 일할 건데 좋아하는 일을 하는 게 낫지! 마음이 한결 편해졌다.',{spec:5,fatigue:-12})])
+]});
+const friendsCareerBalance=()=>({title:'친구의 취업 밸런스 게임',text:'인턴을 했던 회사에서 곧 정규직 전환 면접을 본다는 소식에 친구들이 밸런스 게임을 시작한다. “넌 잘될 거야!! 근데 너라면 둘 중 어느 회사에 다닐래?”',choices:[
+ opt('집에서 5분 거리지만 주 6일 출근','취업 스펙 상승 · 피로도 증가',[out('가까운 직장이 최고!','걸어서 출근하는 건 좋은데 토요일에도 출근이라니…',{spec:5,fatigue:5})]),
+ opt('왕복 3시간 거리지만 주 4일 출근','취업 스펙 소폭 상승 · 피로도 감소',[out('쉬는 날이 최고!','출퇴근은 힘들겠지만 일주일에 3일이나 쉰다고?! 완전 럭키비키잖아!',{spec:2,fatigue:-5})])
+]});
+const graduateTrial=()=>({title:'교수님의 대학원 체험 제안',text:'교수님이 딱 하루만 대학원 생활을 체험해 보라고 하신다. 정말 하루만인 거겠지?',choices:[
+ opt('하루 정도는 괜찮겠지?','스펙 상승 · 교수 관심도 증가',[out('내 자리가 생겼다?!','하루만 체험한다고 했는데 교수님이 내 자리를 마련해 놓으셨다.',{spec:10,interest:20})]),
+ opt('교수님, 저 오늘 면접인데요!','교수 관심도 감소 · 3초 가속',[out('일단 탈출 성공','사실 면접은 내일이지만 일단 도망쳤다.',{interest:-5,boost:3})])
+]});
+const friendInterviewFailure=()=>({title:'친구의 면접 탈락 소식',text:'같이 취업을 준비하던 친구가 면접에서 떨어졌다며 밥을 먹자고 한다. 나도 곧 면접인데…',choices:[
+ opt('친구를 위로하러 간다','재산 감소 · 피로 회복',[out('서로를 응원하는 친구','친구 덕분에 나도 마음이 편해졌다. 우리 둘 다 꼭 붙자!',{money:-5,fatigue:-15})]),
+ opt('면접 준비에 집중한다','스펙 상승 · 피로 소폭 증가',[out('취업하면 꼭 밥 사줄게','취업하면 꼭 맛있는 거 사줄게. 오늘은 면접 준비에 집중했다.',{spec:8,fatigue:8})])
+]});
+const extraAssignment=()=>({title:'교수님의 추가 과제',text:'성적이 너무 낮아 고민하던 중 교수님이 추가 과제를 제출하면 보충 점수를 주겠다고 하셨다.',choices:[
+ opt('추가 과제를 열심히 완성한다','학점 크게 상승 · 피로 증가',[out('학점을 되살렸다','막막했던 학점이 조금씩 회복되고 있다!',{gpa:.6,fatigue:12,interest:5})]),
+ opt('교수님께 부족한 부분을 여쭤본다','학점 상승 · 피로 회복',[out('다시 공부할 방향을 찾았다','뭘 놓쳤는지 알고 나니 다시 도전할 용기가 생겼다.',{gpa:.3,fatigue:-5,interest:3})])
+]});
+const careerAdvice=()=>({title:'선배의 취업 조언',text:'아직 취업 스펙이 부족한 게 걱정이다. 취업한 선배가 지금부터 준비해도 늦지 않다고 조언해준다.',choices:[
+ opt('선배의 조언대로 부족한 실무 역량을 보완한다','스펙 크게 상승 · 피로 증가',[out('늦었어도 시작했다','부족한 부분부터 차근차근 채우니 자신감이 생긴다.',{spec:15,fatigue:10})]),
+ opt('지원할 직무를 함께 정리해본다','스펙 상승 · 피로 회복',[out('나에게 맞는 방향','혼자 막막하던 마음이 한결 가벼워졌다.',{spec:8,fatigue:-10})])
+]});
+const campusWork=()=>({title:'학교 근로장학생 모집',text:'생활비가 거의 떨어졌다. 마침 학교에서 단기 근로장학생을 모집한다는 공지가 올라왔다.',choices:[
+ opt('교내 근로를 신청한다','재산 상승 · 피로 증가',[out('생활비를 마련했다','공강 시간에 근로를 하며 당장 필요한 생활비를 마련했다.',{money:25,fatigue:6})]),
+ opt('짧은 시간만 근로하고 쉬어간다','재산 소폭 상승 · 피로 감소',[out('숨통이 트였다','적은 돈이지만 생활비를 마련하고 잠깐 쉬었다.',{money:12,fatigue:-5})])
+]});
+const fallingBehind=()=>({title:'혼자만 뒤처진 기분',text:'친구들은 성적도 스펙도 잘 챙기는 것 같은데 나만 제자리인 기분이다. 이대로 포기할 순 없지.',choices:[
+ opt('지금부터 부족한 부분을 하나씩 채운다','학점·스펙 상승 · 피로 증가',[out('나만의 속도','작은 목표부터 달성하니 아직 기회가 있다는 생각이 들었다.',{gpa:.35,spec:12,fatigue:8})]),
+ opt('잠깐 쉬면서 계획을 다시 세운다','학점·스펙 소폭 상승 · 피로 회복',[out('다시 시작할 용기','다른 사람과 비교하기보다 내가 할 수 있는 것부터 시작하기로 했다.',{gpa:.15,spec:7,fatigue:-15})])
+]});
+const EXTRA_SCENARIOS={partTimeOffer,freshmanClub,sophomoreClub,clubRomance,withdrawal,examNotes,datingReality,contest,researchReality,internFirstDay,leaveConcern,graduationShortage,interviewConflict,livingSupport,birthday,recommendationLetter,graduationPhoto,finalPersuasion,portfolioProject,certificateValue,companyContact,researchJobOffer,parentalExpectations,lastFriendsTrip,distantCareer,firstSalary,friendsCareerBalance,graduateTrial,friendInterviewFailure,extraAssignment,careerAdvice,campusWork,fallingBehind};
 export const ROMANCE_RATES={year2:.7,year3:.3,success:.5};
 export function hasEarlyRomance(s){
  return s.year===3&&s.flags?.romanceYear3Queued===true;
@@ -231,7 +300,13 @@ const COMMON_EVENTS=new Set(['skipClass','partTimeOffer','dormRejection','living
 const EVENT_PRIORITY={
  finalPersuasion:99,recommendationLetter:96,graduationPhoto:95,clubRomance:85,internRetry:85,
  freshmanClub:80,sophomoreClub:80,companyContact:84,researchJobOffer:82,portfolioProject:81,certificateValue:81,datingReality:75,researchReality:75,internFirstDay:75,
- graduationShortage:75,leaveConcern:70,registration:60
+ graduationShortage:75,leaveConcern:70,registration:60,
+ // 회복 기회는 크게 불리한 플레이어에게만 나오므로 다른 추가 이벤트보다 먼저 자리를 잡는다.
+ campusWork:90,fallingBehind:90,extraAssignment:90,careerAdvice:90,
+ firstSalary:76,distantCareer:76,
+ // 4학년 진로에 따라 둘 중 하나만 50%로 뽑히므로, 뽑히면 졸업사진(95) 바로 다음으로 자리를 잡는다.
+ friendsCareerBalance:94,friendInterviewFailure:94,
+ parentalExpectations:50,graduateTrial:50,lastFriendsTrip:50
 };
 export const MAX_GRADE_EVENTS=5;
 export function candidateSlots(s){
@@ -293,15 +368,38 @@ export function scheduleNewEvents(s){
   if(s.flags.contestWinner)queueNewEvent(s,'companyContact',LINKED_EVENT_RATE);
   if(s.flags.research)queueNewEvent(s,'researchJobOffer',LINKED_EVENT_RATE);
   if(s.flags.research)queueNewEvent(s,'researchReality',LINKED_EVENT_RATE);
-  if(s.flags.intern)queueNewEvent(s,'internFirstDay',LINKED_EVENT_RATE);
-  if(s.fatigue>=70)queueNewEvent(s,'leaveConcern',1);
+  queueNewEvent(s,'parentalExpectations',.5,between(1,.5));
+  if(!s.flags.research&&candidateSlots(s).slice(0,s.eventIndex).some(slot=>slot.required))queueNewEvent(s,'graduateTrial',.5,between(1,.65));
+  if(s.flags.intern){
+   queueNewEvent(s,'firstSalary',.5);
+   queueNewEvent(s,'internFirstDay',LINKED_EVENT_RATE);
+  }
+  if(s.fatigue>=70)queueNewEvent(s,'leaveConcern',.8);
  }
  if(s.year===4){
   if(!s.flags.intern)queueNewEvent(s,'recommendationLetter',LINKED_EVENT_RATE,between(0,.3));
-  if(s.flags.converted)queueNewEvent(s,'graduationPhoto',.8,between(0,.7));
+  // 3학년 인턴 합격자: "첫 월급을 상상하다"가 뽑히지 않았으면 50% 확률로 정규직 전환 면접 뒤에 나온다(둘 중 하나만).
+  if(s.flags.intern&&!s.newEventDecisions?.firstSalary)queueNewEvent(s,'friendsCareerBalance',.5,between(0,.5));
+  // 졸업사진은 4학년 진로와 무관하게 첫 기본 이벤트보다 앞에서 한 번만 추첨한다.
+  if(s.yearTime<times[0]*.5)queueNewEvent(s,'graduationPhoto',.8,times[0]*.5);
   if(s.flags.seniorInternApplied)queueNewEvent(s,'finalPersuasion',LINKED_EVENT_RATE,between(1,.8));
   if(s.gpa+1e-10<3)queueNewEvent(s,'graduationShortage',1,between(0,.5));
   queueNewEvent(s,'interviewConflict',.5,between(1,.5));
+  queueNewEvent(s,'lastFriendsTrip',.5,between(1,.25));
+  // 인턴이 아닌 사람(공개 채용·연구생): 4학년 시작 때 50% 확률로 정한다.
+  if(!s.flags.intern)queueNewEvent(s,'friendInterviewFailure',.5,between(1,.8));
+  if(s.flags.dating)queueNewEvent(s,'distantCareer',LINKED_EVENT_RATE,between(1,.75));
+ }
+ // 회복 기회는 크게 불리한 플레이어에게만 예약한다. 한 학년에 하나, 같은 종류는 한 판에 한 번만 나온다.
+ if(s.recoveryYear!==s.year){
+  const lowSpec=(s.year===3&&s.spec<20)||(s.year===4&&s.spec<30);
+  const available=[
+   ['campusWork',s.money>0&&s.money<=5],
+   ['fallingBehind',lowSpec&&s.gpa<2.5],
+   ['extraAssignment',s.year>=2&&s.gpa<2],
+   ['careerAdvice',lowSpec]
+  ].find(([id,eligible])=>eligible&&!Object.hasOwn(s.newEventDecisions??{},id));
+  if(available){queueNewEvent(s,available[0],1);s.recoveryYear=s.year;}
  }
  if(s.money<15)queueNewEvent(s,'livingSupport',.7);
  if(s.birthdayYear===undefined){
@@ -434,4 +532,4 @@ function getExistingScenario(s){
  };
  return events[y][i];
 }
-export function resolve(s,choice,rng=Math.random){const o=choice.outcomes;if(o.length===1)return o[0];let r=rng();if(choice.type==='romance')return o[r<ROMANCE_RATES.success?0:1];if(choice.type==='examNotes')return o[r<.6?0:1];if(choice.type==='contest')return o[r<.4?0:1];if(choice.type==='internFirstDay'||choice.type==='interviewConflict'||choice.type==='leaveConcern')return o[r<.5?0:1];if(choice.type==='study'){const p=s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];return o[r<p[0]?0:r<p[0]+p[1]?1:2];}if(choice.type==='intern')return o[r<Math.min(.9,.38+s.spec*.007)?0:1];if(choice.type==='internRetry'||choice.type==='internReferral')return o[r<INTERN_RETRY_RATES.success?0:1];if(choice.type==='project')return o[r<(s.fatigue>=65?.5:.8)?0:1];if(choice.type==='party'){let acc=0;for(let i=0;i<o.length;i++){acc+=PARTY_RATES[i]??0;if(r<acc)return o[i];}return o[o.length-1];}return o[r<.7?0:1];}
+export function resolve(s,choice,rng=Math.random){const o=choice.outcomes;if(o.length===1)return o[0];let r=rng();if(choice.type==='romance')return o[r<ROMANCE_RATES.success?0:1];if(choice.type==='examNotes'||choice.type==='portfolioRisk')return o[r<.6?0:1];if(choice.type==='friendsTrip')return o[r<.7?0:r<.9?1:2];if(choice.type==='contest')return o[r<.4?0:1];if(choice.type==='internFirstDay'||choice.type==='interviewConflict'||choice.type==='leaveConcern')return o[r<.5?0:1];if(choice.type==='study'){const p=s.fatigue>=65?[.45,.35,.20]:[.75,.20,.05];return o[r<p[0]?0:r<p[0]+p[1]?1:2];}if(choice.type==='intern')return o[r<Math.min(.9,.38+s.spec*.007)?0:1];if(choice.type==='internRetry'||choice.type==='internReferral')return o[r<INTERN_RETRY_RATES.success?0:1];if(choice.type==='project')return o[r<(s.fatigue>=65?.5:.8)?0:1];if(choice.type==='party'){let acc=0;for(let i=0;i<o.length;i++){acc+=PARTY_RATES[i]??0;if(r<acc)return o[i];}return o[o.length-1];}return o[r<.7?0:1];}
