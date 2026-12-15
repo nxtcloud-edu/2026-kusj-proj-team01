@@ -5,7 +5,7 @@ import {createIllustratedCampus} from './illustrated-campus.js';
 import {staticCameraHeight, staticComposition} from './static-campus-scenery.js';
 import {campusComparisonLink, createHybridCampus, hybridComparisonRandom} from './hybrid-campus.js';
 import {createSimpleCampus} from './simple-campus.js';
-import {speed, hit, collect, dodge, clamp, HIT_GAP, ITEM_SCORE} from './core.js';
+import {speed, hit, collect, dodge, clamp, HIT_GAP} from './core.js';
 import {getScenario} from './scenarios.js';
 // 러닝 규칙(판정·줄 생성·수직 이동)은 runner-rules.js, 장애물 정의는 obstacles.js, 모델은 props.js,
 // 자세는 anim.js, 효과는 fx.js, 선택 연동 아이템은 items.js에 있다. 이 파일은 3D 장면과 연결을 맡는다.
@@ -17,7 +17,7 @@ import {advancePhase,leanFromVelocity,poseState,playerPose,chasePose,landingSqua
 import {createFx} from './fx.js';
 import {createItemTracker,createChoiceObserver,onItemCollected,ITEM_COLOR} from './items.js';
 import {loadDefaultCollectible} from './seasonal-collectibles.js';
-import {COLLECTIBLE_MODELS, ITEM_WEIGHTS, pickCollectible, collectibleModelTemplate, collectibleModelStatus, loadCollectibleModel} from './collectible-models.js';
+import {ITEM_WEIGHTS, pickCollectible, collectibleModelTemplate, collectibleModelStatus, loadCollectibleModel} from './collectible-models.js';
 import {createItemTestPanel, readItemTest} from './item-test.js';
 import {loadObstacleModel, obstacleModelTemplate, obstacleModelStatus, loadBannerTextures, applyObstacleSeason} from './obstacle-models.js';
 import {createProfessorTestPanel, readProfessorTest} from './professor-test.js';
@@ -39,7 +39,7 @@ const DIVE_SPEED = 22;                 // 공중에서 아래 키: 급강하 속
 const DECK_BOOST_SECONDS = 2.2;        // 고가 데크 완주 보상 가속
 const START_CLEAR_SECONDS = 3;         // 시작 후 이 시간 동안은 장애물·코인이 플레이어에게 닿지 않는다
 
-export function createRunner(container, {onAction, sfx, toast, pickup}) {
+export function createRunner(container, {onAction, sfx, toast}) {
   let lane = 0, laneX = 0, jumpTime = 0, slideTime = 0;
   let worldTime = 0, items = [], spawnTime = 0, shake = 0;
   let vs = newVertical(), deckRun = false;
@@ -315,10 +315,9 @@ export function createRunner(container, {onAction, sfx, toast, pickup}) {
       if(a==='jump'){vs=startJump(vs);slideTime=0;jumpTime=vs.jumpTime;sfx('jump');}else slideTime=SLIDE_DURATION;}}
 
   // 한 프레임 진행. 반환값 true = 추격 거리 0(붙잡힘). game.js가 finish(true)를 호출한다.
-  function step(state,dt){
+  function step(state,dt,runSpeed=speed(state)){
     if (professorTest) return false;
     syncItems(state);
-    const runSpeed=speed(state);
     worldTime+=dt*runSpeed;
     if (!itemTest && !bannerTest && !obstacleTest) {
       spawnTime-=spawnProgress(dt,runSpeed,state.year);
@@ -350,14 +349,13 @@ export function createRunner(container, {onAction, sfx, toast, pickup}) {
         continue;
       }
       if(result==='collect'){
-        const changes = collect(state, it.modelId);
+        collect(state, it.modelId);
         const bonus = it.air ? AIR_COIN_BONUS : 0;
         state.score += bonus;
         sfx('coin');
         it.g.visible=false;
         fx.itemBurst(it.g.position.x,it.g.position.y+1.1,PLAYER_Z,runSpeed,it.item?ITEM_COLOR[it.item]:0xffd45a,it.item?16:10);
         if(it.item)onItemCollected(it.item,state,{modelId:it.modelId});
-        pickup?.(state, COLLECTIBLE_MODELS[it.modelId].name, ITEM_SCORE + bonus, changes);
       }
       else if(result==='avoid'){if(swept.threatened)dodge(state);}   // 멀리 떨어진 레인을 그냥 지나간 장애물은 회피 보상이 없다. 연속 회피 가속은 팀의 부스터 게이지 규칙(core.js)을 따른다
       else if(result==='hit'&&hit(state)){shake=.35;hitLunge=1;characters.impact();fx.hitBurst(player.g.position.x,vs.y,PLAYER_Z,runSpeed);sfx('hit');toast(`충돌! 교수님이 ${HIT_GAP}m 가까워졌습니다.`);}

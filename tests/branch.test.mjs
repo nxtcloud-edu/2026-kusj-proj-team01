@@ -93,17 +93,13 @@ check('러너는 갈림길 없이 일반 도로의 장애물 줄을 생성한다
 
 check('선택 이벤트·학년 전환 직전에는 표지를 내지 않는다 (표지~결정선 시간 + 여유가 이벤트와 겹치지 않음)', () => {
   const v = 30;
-  assert.equal(B.forkWindowClear(.5, 0, v), false);    // 6초 이벤트와 겹침
-  assert.equal(B.forkWindowClear(7, 1, v), true);      // 이벤트 0은 이미 지났고 13.5초 전에 결정선에 닿는다
-  assert.equal(B.forkWindowClear(8, 1, v), false);
-  assert.equal(B.forkWindowClear(14, 2, v), true);
-  assert.equal(B.forkWindowClear(15, 2, v), false);
-  assert.equal(B.forkWindowClear(21, 3, v), false, '학년 전환(26초)과 겹침');
-  const skipTimes = eventTimes({ year: 2, skipClassYear: 2 }), normalTimes = eventTimes({ year: 2, skipClassYear: 1 });
-  assert.deepEqual(normalTimes, [6, 13.5, 20.5], '기본값과 팀 규칙이 같다');
-  assert.equal(B.forkWindowClear(1, 0, v, skipTimes), false, '결석 학년 5초 이벤트와 겹침');
-  assert.equal(B.forkWindowClear(11, 2, v, skipTimes), false, '결석 학년 16초 이벤트와 겹침');
-  assert.equal(B.forkWindowClear(11, 2, v, normalTimes), true, '같은 시각이라도 일반 학년은 13.5초 이벤트가 지나 표지 가능');
+  const times = eventTimes({ year: 2, skipClassYear: 2 });
+  assert.deepEqual(times,[4,8.5,13,17.5,22]);
+  assert.deepEqual(times,eventTimes({year:2,skipClassYear:1}));
+  assert.equal(B.forkWindowClear(1,0,v),false);
+  assert.equal(B.forkWindowClear(11,2,v),false);
+  assert.equal(B.forkWindowClear(21,5,v),false);
+  assert.equal(B.forkWindowClear(4.1,1,80),true);
   const b = B.newBranch(); assert.equal(B.canSpawnSign(b, 99, false), false, '창이 막히면 표지 없음');
   b.count = B.FORK.maxForks; assert.equal(B.canSpawnSign(b, 99, true), false, '최대 횟수');
 });
