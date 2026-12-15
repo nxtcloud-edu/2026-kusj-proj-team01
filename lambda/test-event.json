@@ -1,0 +1,10 @@
+{
+  "action": "test-score",
+  "input": {
+    "year": 4,
+    "caught": false,
+    "baseScore": 12000,
+    "gpa": 3.85,
+    "spec": 78
+  }
+}

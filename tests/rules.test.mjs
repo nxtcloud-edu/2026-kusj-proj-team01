@@ -590,5 +590,21 @@ check('3·4학년 추가 시나리오·회복 기회: 선택지와 확률 결과
  assert.equal(resolve(y1,getScenario(y1).choices[0],()=>0).text,'나 혹시 대학 공부에 재능 있는 거 아니야?');
  y1.eventIndex=0;assert.equal(resolve(y1,getScenario(y1).choices[1],()=>0).text,'동기들보다 일찍 들어와 푹 잤다. 내일 수업은 버틸 만하겠다!');
 });
+check('이월 회복과 신규 회복이 겹쳐도 실제 편성은 하나만',()=>{
+ const s=actualGame();
+ Object.assign(s,{year:3,gpa:1.95,spec:12,skipClassYear:0,registrationRoll:1,
+  nextCandidates:[{eventId:'extraAssignment',priority:90,time:10,event:getScenario(s,{id:'extraAssignment'})}]});
+ const slots=plan(s);
+ assert.equal(slots.length,5);
+ assert.equal(slots.filter(x=>['extraAssignment','fallingBehind'].includes(x.eventId)).length,1);
+});
+check('4학년 추천서·졸업사진 경쟁에서도 여행과 장거리 연애 후보를 편성한다',()=>{
+ for(const id of ['lastFriendsTrip','distantCareer']){
+  const s=actualGame();
+  Object.assign(s,{year:4,gpa:3.5,spec:50,flags:{dating:id==='distantCareer'},
+   newEventRolls:{graduationPhoto:0,recommendationLetter:0,lastFriendsTrip:id==='lastFriendsTrip'?0:1,distantCareer:0}});
+  assert.ok(plan(s).some(slot=>slot.eventId===id));
+ }
+});
 console.log(`${checks} checks passed.`);
 
